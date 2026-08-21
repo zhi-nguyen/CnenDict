@@ -56,7 +56,7 @@ def persist_chat_messages(user_id: str, messages: list, persona_id: str = None) 
     return False
 
 
-@shared_task(queue='queue_chat')
+@shared_task(queue='queue_ai')
 def dispatch_chat_request(user_id, user_text, user_role=None, user_level=None, topic=None, user_name=None, **kwargs):
     """
     Celery task to dispatch a chat request to Redis Pub/Sub.
@@ -220,7 +220,7 @@ def dispatch_chat_request(user_id, user_text, user_role=None, user_level=None, t
 
 
 
-@shared_task(bind=True, max_retries=2, default_retry_delay=30, queue='queue_chat')
+@shared_task(bind=True, max_retries=2, default_retry_delay=30, queue='queue_ai')
 def async_summarize_and_embed(self, user_id: str, messages: list, persona_id: str = None) -> bool:
     """
     Asynchronous Celery pipeline to:
@@ -365,7 +365,7 @@ def _retrieve_rag_context(user_id: str, query_text: str, persona_id: str = None)
     )
 
 
-@shared_task(queue='queue_chat')
+@shared_task(queue='queue_default')
 def generate_persona_avatar_task(persona_id: str) -> str:
     """
     Celery task to generate avatar for an AI Tutor using the standalone image_service.
@@ -480,7 +480,7 @@ def generate_persona_avatar_task(persona_id: str) -> str:
     return ""
 
 
-@shared_task(queue='queue_chat')
+@shared_task(queue='queue_default')
 def refund_chat_coins(user_id: str, coin_lang: str, coin_cost: int, coin_group_id: str, note: str = "Refund"):
     """
     Celery task to refund coins/linh thach to the user when AI processing fails.

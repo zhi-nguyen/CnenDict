@@ -141,7 +141,7 @@ def refill_individual_wallet_task(self, user_id: str, tier: str):
         raise self.retry(exc=e)
 
 
-@shared_task(bind=True, max_retries=2, default_retry_delay=10, queue='queue_chat')
+@shared_task(bind=True, max_retries=2, default_retry_delay=10, queue='queue_default')
 def process_chat_exp(self, payload: dict) -> dict:
     """
     Celery task xử lý EXP từ chat AI.
