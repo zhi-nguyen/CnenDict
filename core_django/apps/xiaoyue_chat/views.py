@@ -159,14 +159,13 @@ class XiaoyueChatSendView(APIView):
             emotion = {"joy": persona_obj.joy_current, "sad": persona_obj.sad_current}
 
         try:
-            # Dispatch to Celery task with tier routing, passing persona_id and coin details
+            # Dispatch to Celery task, passing persona_id and coin details
             dispatch_chat_request.apply_async(
                 args=[
                     str(user.id),
                     user_text,
                 ],
                 kwargs={
-                    "user_tier": user_tier,
                     "persona": persona,
                     "emotion": emotion,
                     "persona_id": str(persona_obj.id),

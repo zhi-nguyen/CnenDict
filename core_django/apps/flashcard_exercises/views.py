@@ -103,10 +103,9 @@ class GenerateExerciseView(APIView):
 
         # 3. Trigger Async Celery Task
         user_id = str(request.user.id)
-        user_tier = getattr(request.user.subscription, 'tier', 'Free') if hasattr(request.user, 'subscription') else 'Free'
         task = generate_exercises_task.apply_async(
             args=[word, lang],
-            kwargs={'user_id': user_id, 'user_tier': user_tier}
+            kwargs={'user_id': user_id}
         )
         
         # Save processing status for 5 minutes

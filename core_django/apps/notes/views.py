@@ -460,9 +460,6 @@ class NotebookExportPDFView(APIView):
                 safe_options,
                 cache_key
             ],
-            kwargs={
-                'user_tier': tier,
-            }
         )
 
         # 6. Tính toán vị trí hàng đợi động và thời gian chờ dự kiến
