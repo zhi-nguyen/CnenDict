@@ -85,7 +85,7 @@ def call_tts_service(text, lang):
         return ""
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=10)
+@shared_task(bind=True, max_retries=3, default_retry_delay=10, queue='queue_ai')
 def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
     logger.info(f"Starting exercise generation task for: {word} ({lang})")
     
@@ -250,7 +250,7 @@ def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
         raise e
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=10)
+@shared_task(bind=True, max_retries=3, default_retry_delay=10, queue='queue_ai')
 def check_writing_task(self, sentence, target_word, lang, user_id=None, cost=0, writing_task_id=None, **kwargs):
     logger.info(f"Starting writing grammar check task for word: {target_word}, task_id: {writing_task_id}")
     
@@ -331,7 +331,7 @@ def check_writing_task(self, sentence, target_word, lang, user_id=None, cost=0, 
         raise e
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=10)
+@shared_task(bind=True, max_retries=3, default_retry_delay=10, queue='queue_ai')
 def check_general_writing_task(self, sentence, lang, user_id=None, cost=0, writing_task_id=None, **kwargs):
     logger.info(f"Starting general writing check task for user: {user_id}, task_id: {writing_task_id}")
     

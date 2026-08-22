@@ -146,7 +146,6 @@ class SubmitAssessmentView(APIView):
             kwargs={
                 'rate_limit_user_id': rate_limit_user_id,
                 'duration_limit': duration_limit,
-                'user_tier': user_tier,
             }
         )
 

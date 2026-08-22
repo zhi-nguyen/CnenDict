@@ -212,7 +212,6 @@ class AIFallbackGateway:
                 )
 
             task_kwargs = {"user_id": effective_user_id} if effective_user_id else {}
-            task_kwargs["user_tier"] = user_tier
             task_kwargs["direction"] = direction
 
             task = task_func.apply_async(
@@ -404,7 +403,6 @@ class AIFallbackGateway:
             "user_id": effective_user_id,
             "direction": direction
         } if effective_user_id else {"direction": direction}
-        task_kwargs["user_tier"] = user_tier
 
         task = task_func.apply_async(
             args=[text_input], 

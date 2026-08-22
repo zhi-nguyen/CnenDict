@@ -163,10 +163,7 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'Asia/Ho_Chi_Minh'
-CELERY_TASK_DEFAULT_QUEUE = 'queue_core'
-CELERY_TASK_ROUTES = (
-    'core_project.routers.UserTierRouter',
-)
+CELERY_TASK_DEFAULT_QUEUE = 'queue_default'
 
 from celery.schedules import crontab
 CELERY_BEAT_SCHEDULE = {
