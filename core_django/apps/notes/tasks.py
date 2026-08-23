@@ -1,14 +1,13 @@
 import os
 import logging
-import requests
 import datetime
 from django.utils import timezone
 from django.core.cache import cache
-from django.core.files import File
-from tempfile import NamedTemporaryFile
+from django.core.files.base import ContentFile
 from celery import shared_task
 from core_project.ws_utils import ws_notify
 from .models import PDFExportTask
+from .services.pdf_service import render_pdf_buffer
 
 logger = logging.getLogger(__name__)
 
@@ -26,37 +25,16 @@ def generate_pdf_task(self, task_id, notebook_id, user_id, words_data, safe_opti
     task.status = 'PROCESSING'
     task.save(update_fields=['status'])
 
-    # FastAPI URL for PDF generation
-    fastapi_url = "http://pdf-service:8082/generate"
-    payload = {
-        "title": task.notebook.name,
-        "words": words_data,
-        "options": safe_options
-    }
-
     try:
-        # Communicate with PDF generation service with streaming enabled to prevent RAM bloat
-        upstream_response = requests.post(fastapi_url, json=payload, stream=True, timeout=60)
-        upstream_response.raise_for_status()
-
-        # Write to NamedTemporaryFile chunks to prevent OOM
-        # delete=False is used for Windows compatibility to avoid permission sharing violations
-        with NamedTemporaryFile(delete=False, suffix='.pdf') as temp_pdf:
-            for chunk in upstream_response.iter_content(chunk_size=8192):
-                if chunk:
-                    temp_pdf.write(chunk)
-            temp_pdf.flush()
-            temp_pdf_path = temp_pdf.name
-        
-        # Open and save file to task.pdf_file
-        with open(temp_pdf_path, 'rb') as f:
-            task.pdf_file.save(f"notebook_{notebook_id}_{str(task_id)[:8]}.pdf", File(f))
-        
-        # Clean up temporary physical file
-        try:
-            os.remove(temp_pdf_path)
-        except OSError as e:
-            logger.warning(f"Failed to delete temp file {temp_pdf_path}: {e}")
+        pdf_buffer = render_pdf_buffer(
+            title=task.notebook.name,
+            words=words_data,
+            options=safe_options,
+        )
+        task.pdf_file.save(
+            f"notebook_{notebook_id}_{str(task_id)[:8]}.pdf",
+            ContentFile(pdf_buffer.read()),
+        )
 
         task.status = 'COMPLETED'
         task.save(update_fields=['status', 'pdf_file'])
@@ -108,14 +86,6 @@ def generate_pdf_task(self, task_id, notebook_id, user_id, words_data, safe_opti
                 'error': str(exc)
             }
         )
-
-        # Retry logic if appropriate, otherwise return
-        try:
-            if isinstance(exc, requests.RequestException):
-                raise self.retry(exc=exc, countdown=10)
-        except Exception as retry_exc:
-            if type(retry_exc).__name__ in ['MaxRetriesExceededError', 'Retry']:
-                raise retry_exc
 
         return {"status": "failed", "error": str(exc)}
 
