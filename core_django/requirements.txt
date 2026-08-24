@@ -21,3 +21,4 @@ firebase-admin
 reportlab>=4.0.0
 httpx>=0.24.0
 svg.path>=7.0
+edge-tts
