@@ -368,10 +368,10 @@ def _retrieve_rag_context(user_id: str, query_text: str, persona_id: str = None)
 @shared_task(queue='queue_default')
 def generate_persona_avatar_task(persona_id: str) -> str:
     """
-    Celery task to generate avatar for an AI Tutor using the standalone image_service.
+    Celery task to generate avatar for an AI Tutor using the in-process image service.
     """
-    import requests
     from .models import ChatPersona
+    from apps.media.services.image_service import generate_image
     from core_project.ws_utils import ws_notify
 
     try:
@@ -439,43 +439,32 @@ def generate_persona_avatar_task(persona_id: str) -> str:
             f"Modern casual clothing, clean study cafe or campus background, soft natural lighting, vibrant colors."
         )
 
-    # Standalone image-service URL inside the docker network
-    IMAGE_SERVICE_URL = "http://image-service:8003/api/v1/image/generate"
-
     try:
-        logger.info(f"Sending avatar request for persona {persona_id} with prompt: {prompt}")
-        res = requests.post(
-            IMAGE_SERVICE_URL,
-            json={
-                "word_id": f"persona_{persona_id}",
-                "lang": persona_obj.learning_language,
-                "prompt": prompt
-            },
-            timeout=30
+        logger.info(f"Generating avatar for persona {persona_id} with prompt: {prompt}")
+        image_url = generate_image(
+            word_id=f"persona_{persona_id}",
+            lang=persona_obj.learning_language,
+            prompt=prompt,
         )
-        if res.status_code == 200:
-            data = res.json()
-            image_url = data.get("image_url")
-            if image_url:
-                persona_obj.avatar_url = image_url
-                persona_obj.save(update_fields=["avatar_url"])
-                logger.info(f"Successfully generated and updated avatar_url for persona {persona_id}: {image_url}")
+        if image_url:
+            persona_obj.avatar_url = image_url
+            persona_obj.save(update_fields=["avatar_url"])
+            logger.info(f"Successfully generated and updated avatar_url for persona {persona_id}: {image_url}")
 
-                # Notify client via WebSocket
-                ws_notify(
-                    user_id=persona_obj.user_id,
-                    event_type="tutor_avatar_complete",
-                    title="Đã tạo xong avatar gia sư",
-                    payload={
-                        "persona_id": persona_id,
-                        "avatar_url": image_url,
-                    },
-                    persist=False,
-                )
-                return image_url
-        logger.error(f"Image service returned error {res.status_code}: {res.text}")
+            # Notify client via WebSocket
+            ws_notify(
+                user_id=persona_obj.user_id,
+                event_type="tutor_avatar_complete",
+                title="Đã tạo xong avatar gia sư",
+                payload={
+                    "persona_id": persona_id,
+                    "avatar_url": image_url,
+                },
+                persist=False,
+            )
+            return image_url
     except Exception as e:
-        logger.error(f"Failed to call image service for persona {persona_id}: {e}", exc_info=True)
+        logger.error(f"Failed to generate avatar for persona {persona_id}: {e}", exc_info=True)
 
     return ""
 
