@@ -6,7 +6,9 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from rest_framework import status
 from django.core.cache import cache
+from django.http import FileResponse
 
+from .services.tts_service import synthesize_tts_file
 from .tts_tasks import generate_tts_audio_task
 
 logger = logging.getLogger(__name__)
@@ -270,4 +272,40 @@ class BatchTriggerTTSView(APIView):
             })
 
         return Response({"results": results}, status=status.HTTP_200_OK)
+
+
+class DirectTTSStreamView(APIView):
+    """
+    GET /api/v1/tts?text=...&lang=zh&voice=...
+    Backward-compatible endpoint replacing standalone tts-service behind Nginx.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request, *args, **kwargs):
+        text = request.query_params.get('text', '').strip()
+        lang = request.query_params.get('lang', 'zh').strip()
+        voice = request.query_params.get('voice', '').strip() or None
+
+        if not text:
+            return Response(
+                {"detail": "Text cannot be empty"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            local_path, filename = synthesize_tts_file(text=text, lang=lang, voice=voice)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as exc:
+            logger.error(f"Direct TTS synthesis failed: {exc}", exc_info=True)
+            return Response(
+                {"detail": "TTS generation service is temporarily unavailable."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return FileResponse(
+            open(local_path, "rb"),
+            content_type="audio/mpeg",
+            filename=filename,
+        )
 

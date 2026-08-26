@@ -3,12 +3,9 @@ import re
 import logging
 import requests
 from io import BytesIO
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from datetime import datetime
-
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from dataclasses import dataclass
 
 # ReportLab imports
 from reportlab.lib import colors
@@ -20,21 +17,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-# Set up logging
-LOG_DIR = "/app/logs"
-os.makedirs(LOG_DIR, exist_ok=True)
-log_file = os.path.join(LOG_DIR, "pdf_service.log")
-
-logging.basicConfig(
-    level=logging.INFO,
-    handlers=[
-        logging.StreamHandler(),
-        logging.FileHandler(log_file, encoding='utf-8')
-    ]
-)
-logger = logging.getLogger("pdf_service")
-
-app = FastAPI(title="XiaoYue Dict PDF Service")
+logger = logging.getLogger(__name__)
 
 # ─────────────────────────────────────────────────────────────
 #  FONT CONFIGURATION & CACHING (Pedagogical SongTi)
@@ -147,7 +130,10 @@ import httpx
 from svg.path import parse_path
 from svg.path.path import Move, Line, QuadraticBezier, CubicBezier, Close
 
-CACHE_DIR = os.path.join(os.path.dirname(__file__), "cache")
+CACHE_DIR = os.environ.get(
+    "PDF_STROKE_CACHE_DIR",
+    os.path.join(os.path.dirname(__file__), "cache"),
+)
 os.makedirs(CACHE_DIR, exist_ok=True)
 
 # CJK range check for Chinese characters
@@ -499,39 +485,69 @@ class NumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 # ─────────────────────────────────────────────────────────────
-#  API SCHEMAS & REQUEST MODEL
+#  INPUT SCHEMAS (IN-PROCESS)
 # ─────────────────────────────────────────────────────────────
-class WordModel(BaseModel):
+@dataclass
+class WordItem:
     vocabulary: str
-    pinyin: Optional[str] = ""
-    meaning: Optional[str] = ""
-    note: Optional[str] = ""
+    pinyin: str = ""
+    meaning: str = ""
+    note: str = ""
 
-class OptionsModel(BaseModel):
-    grid_color: Optional[str] = "#D32F2F"
-    show_pinyin: Optional[bool] = True
-    show_meaning: Optional[bool] = True
-    show_notes: Optional[bool] = True
-    show_cover: Optional[bool] = True
-    branding_name: Optional[str] = "XiaoYue Dict"
-    extra_rows: Optional[int] = 0
-    empty_pages: Optional[int] = 0
-    empty_page_grid_size: Optional[str] = "auto"
-    stroke_by_stroke: Optional[bool] = False
 
-class GenerateRequest(BaseModel):
+@dataclass
+class PDFOptions:
+    grid_color: str = "#D32F2F"
+    show_pinyin: bool = True
+    show_meaning: bool = True
+    show_notes: bool = True
+    show_cover: bool = True
+    branding_name: str = "XiaoYue Dict"
+    extra_rows: int = 0
+    empty_pages: int = 0
+    empty_page_grid_size: str = "auto"
+    stroke_by_stroke: bool = False
+
+
+@dataclass
+class PDFRenderRequest:
     title: str
-    words: List[WordModel]
-    options: OptionsModel
+    words: List[WordItem]
+    options: PDFOptions
+
 
 # ─────────────────────────────────────────────────────────────
-#  FASTAPI ENDPOINT
+#  PUBLIC RENDERER FUNCTION
 # ─────────────────────────────────────────────────────────────
-@app.post("/generate")
-def generate_pdf(req: GenerateRequest):
+def render_pdf_buffer(title: str, words: List[Dict[str, Any]], options: Optional[Dict[str, Any]] = None) -> BytesIO:
+    """Render a Chinese Tianzige practice workbook PDF into an in-memory BytesIO buffer."""
+    raw_options = options or {}
+    parsed_words = [
+        WordItem(
+            vocabulary=str(w.get("vocabulary", "")),
+            pinyin=str(w.get("pinyin") or ""),
+            meaning=str(w.get("meaning") or ""),
+            note=str(w.get("note") or ""),
+        )
+        for w in words
+    ]
+    parsed_options = PDFOptions(
+        grid_color=str(raw_options.get("grid_color", "#D32F2F")),
+        show_pinyin=bool(raw_options.get("show_pinyin", True)),
+        show_meaning=bool(raw_options.get("show_meaning", True)),
+        show_notes=bool(raw_options.get("show_notes", True)),
+        show_cover=bool(raw_options.get("show_cover", True)),
+        branding_name=str(raw_options.get("branding_name", "XiaoYue Dict")),
+        extra_rows=int(raw_options.get("extra_rows", 0)),
+        empty_pages=int(raw_options.get("empty_pages", 0)),
+        empty_page_grid_size=str(raw_options.get("empty_page_grid_size", "auto")),
+        stroke_by_stroke=bool(raw_options.get("stroke_by_stroke", False)),
+    )
+    req = PDFRenderRequest(title=title, words=parsed_words, options=parsed_options)
+
     if not req.words:
-        raise HTTPException(status_code=400, detail="Không có từ vựng nào để xuất PDF")
-        
+        raise ValueError("Không có từ vựng nào để xuất PDF")
+
     if req.options.stroke_by_stroke:
         for word in req.words:
             raw_vocab = word.vocabulary.strip()
@@ -539,26 +555,23 @@ def generate_pdf(req: GenerateRequest):
             hanzi_list = [c for c in raw_vocab if '\u4e00' <= c <= '\u9fff']
             if not hanzi_list:
                 hanzi_list = list(raw_vocab)
-                
+
             length = len(hanzi_list)
             if length > 14:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Hệ thống phát hiện câu vượt quá 14 chữ Hán: {raw_vocab}."
+                raise ValueError(
+                    f"Hệ thống phát hiện câu vượt quá 14 chữ Hán: {raw_vocab}."
                 )
-                
+
             for char in hanzi_list:
                 stroke_data = get_char_stroke_data(char)
                 if not stroke_data or 'strokes' not in stroke_data:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Hệ thống phát hiện từ không đúng định dạng hoặc không hỗ trợ phân rã nét: {char}."
+                    raise ValueError(
+                        f"Hệ thống phát hiện từ không đúng định dạng hoặc không hỗ trợ phân rã nét: {char}."
                     )
                 S = len(stroke_data['strokes'])
                 if S > 27:
-                    raise HTTPException(
-                        status_code=400, 
-                        detail=f"Hệ thống phát hiện từ không đúng định dạng: {char} ({S} nét) vượt quá giới hạn 27 nét."
+                    raise ValueError(
+                        f"Hệ thống phát hiện từ không đúng định dạng: {char} ({S} nét) vượt quá giới hạn 27 nét."
                     )
                         
     try:
@@ -1086,15 +1099,10 @@ def generate_pdf(req: GenerateRequest):
         
         # 4. RESET STREAM POINTER TO START (CRITICAL!)
         buffer.seek(0)
-        
-        return StreamingResponse(
-            buffer, 
-            media_type="application/pdf",
-            headers={
-                "Content-Disposition": "attachment; filename=so-tay-tap-viet.pdf"
-            }
-        )
-        
+        return buffer
+
+    except ValueError:
+        raise
     except Exception as e:
         logger.exception("Error rendering PDF")
-        raise HTTPException(status_code=500, detail=f"Lỗi hệ thống khi tạo PDF: {str(e)}")
+        raise RuntimeError(f"Lỗi hệ thống khi tạo PDF: {str(e)}") from e

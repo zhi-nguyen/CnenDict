@@ -1,11 +1,11 @@
 import hashlib
-import requests
 import logging
 from django.core.cache import cache
 from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile
 from celery import shared_task
 from core_project.ws_utils import ws_notify
+from .services.tts_service import synthesize_tts_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -24,16 +24,14 @@ def generate_tts_audio_task(self, task_id, user_id, text, voice, cache_key, **kw
     pending_key = f"tts:pending:{text_hash}"
 
     try:
-        # 1. Fetch audio binary from internal TTS service
-        tts_internal_url = f"http://tts-service:8002/api/v1/tts?text={requests.utils.quote(text)}&voice={voice}"
-        response = requests.get(tts_internal_url, timeout=15)
-        response.raise_for_status()
+        # 1. Generate (or read from cache/GCS) via in-process TTS module
+        audio_bytes = synthesize_tts_bytes(text=text, voice=voice)
 
         # 2. Save file to storage
         filename = f"tts/{text_hash}.mp3"
-        
+
         # Save to default storage (local media volume or GCS bucket depending on django config)
-        saved_path = default_storage.save(filename, ContentFile(response.content))
+        saved_path = default_storage.save(filename, ContentFile(audio_bytes))
         audio_url = default_storage.url(saved_path)
 
         # 3. Cache the URL to bypass generation next time
