@@ -6,10 +6,10 @@ Handles Chinese tutoring with structured output.
 import logging
 import time
 from typing import Any, Dict, List, Optional
-from google import genai
+from django.conf import settings as django_settings
 from google.genai import types
-from config import settings
-from prompts import MAX_HISTORY_TURNS, get_system_instruction
+from apps.core_shared.ai_client import get_genai_client
+from .prompts import MAX_HISTORY_TURNS, get_system_instruction
 
 logger = logging.getLogger(__name__)
 
@@ -89,23 +89,10 @@ class ChineseTutorAgent:
     )
     
     def __init__(self):
-        """Initialize the Gemini client using Vertex AI."""
-        logger.info(f"Initializing Gemini Client with Vertex AI for model: {settings.GEMINI_MODEL_NAME}")
-        
-        # Configure HttpOptions for Vertex AI Priority PayGo routing
-        http_options = types.HttpOptions(
-            headers={
-                "X-Vertex-AI-LLM-Request-Type": "shared",
-                "X-Vertex-AI-LLM-Shared-Request-Type": "priority"
-            }
-        )
-        
-        self.client = genai.Client(
-            vertexai=True, 
-            location="global",
-            http_options=http_options
-        )
-        self.model_name = settings.GEMINI_MODEL_NAME
+        """Reuse the shared Vertex AI Gemini client singleton."""
+        self.model_name = getattr(django_settings, "GEMINI_MODEL_NAME", "gemini-2.5-flash")
+        logger.info(f"Initializing Tutor Agent with model: {self.model_name}")
+        self.client = get_genai_client()
     
     def _format_conversation_history(
         self, 
@@ -125,7 +112,7 @@ class ChineseTutorAgent:
         import json
         formatted_history = []
         
-        for msg in conversation_history[-settings.MAX_HISTORY_TURNS:]:
+        for msg in conversation_history[-MAX_HISTORY_TURNS:]:
             role = msg.get("role", "user")
             content = msg.get("content", "")
             

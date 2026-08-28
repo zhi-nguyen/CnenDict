@@ -32,8 +32,6 @@ services:
         condition: service_started
       ws-gateway:
         condition: service_started
-      ai-chat-service:
-        condition: service_started
     restart: unless-stopped
     networks:
       - xiaoyue-network
@@ -171,27 +169,6 @@ services:
       - /opt/xiaoyue/secure/key.json:/app/key.json:ro
       - /opt/xiaoyue/secure/cnen-auth-key.json:/app/cnen-auth-key.json:ro
       - /opt/xiaoyue/logs/celery:/app/logs
-
-  # ── AI Chat Service ──
-  ai-chat-service:
-    build:
-      context: ./ai_chat_service
-    volumes:
-      - /opt/xiaoyue/secure/key.json:/app/key.json:ro
-      - /opt/xiaoyue/logs/ai_chat_service:/app/logs
-    environment:
-      - REDIS_URL=${REDIS_URL:-redis://:xiaoyue_redis_secret@redis:6379/0}
-      - GOOGLE_APPLICATION_CREDENTIALS=/app/key.json
-      - GEMINI_MODEL_NAME=gemini-2.5-flash
-      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
-    env_file:
-      - .env
-    depends_on:
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-    networks:
-      - xiaoyue-network
 
 # ── Volumes ──
 volumes:
