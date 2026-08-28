@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
 from core_project.ws_utils import get_redis_client
-from .tasks import dispatch_chat_request
+from .tasks import run_ai_chat_turn
 from .persona_generator import generate_random_persona
 from .models import ChatPersona, ChatMessage, ChatSummary
 
@@ -159,8 +159,8 @@ class XiaoyueChatSendView(APIView):
             emotion = {"joy": persona_obj.joy_current, "sad": persona_obj.sad_current}
 
         try:
-            # Dispatch to Celery task, passing persona_id and coin details
-            dispatch_chat_request.apply_async(
+            # Run AI chat turn in-process on queue_ai
+            run_ai_chat_turn.apply_async(
                 args=[
                     str(user.id),
                     user_text,
