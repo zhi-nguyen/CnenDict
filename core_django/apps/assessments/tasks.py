@@ -15,9 +15,8 @@ from apps.subscriptions.middleware import refund_volume_limit
 
 logger = logging.getLogger(__name__)
 
-# AI service endpoints — keyed by language code
+# AI service endpoints — Chinese pronunciation scoring only
 AI_SERVICE_URLS = {
-    'en': os.environ.get('AI_SERVICE_EN_URL', 'http://ai-service-en:8000/api/v1/score'),
     'zh': os.environ.get('AI_SERVICE_ZH_URL', 'http://ai-service-zh:8001/api/v1/score'),
 }
 
@@ -171,11 +170,9 @@ def process_refund_task(task_id, rate_limit_user_id):
 # ── Celery Task ───────────────────────────────────────────────
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=5, queue='queue_ai')
-def process_audio_task(self, assessment_id, file_path, target_text='', language='en', user_id=None, rate_limit_user_id=None, duration_limit=30, **kwargs):
+def process_audio_task(self, assessment_id, file_path, target_text='', language='zh', user_id=None, rate_limit_user_id=None, duration_limit=30, **kwargs):
     """
-    Reads an audio file from local path and sends it to the appropriate AI service.
-    Routes based on `language`:
-      - 'en' → ai-service-en (Wav2Vec2 GOP)
+    Reads an audio file from local path and sends it to ai-service-zh.
       - 'zh' → ai-service-zh (Sherpa-ONNX)
 
     Pipeline:
