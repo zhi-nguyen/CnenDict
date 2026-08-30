@@ -2,19 +2,18 @@ import logging
 from django.core.cache import cache
 from celery import shared_task
 from apps.dictionary_zh.models import ZhWord
-from apps.dictionary_en.models import EnWord
 from core_project.ws_utils import ws_notify
 from .services.image_service import delete_image
 
 logger = logging.getLogger(__name__)
 
-def get_word_by_id(word_id, lang):
+
+def get_word_by_id(word_id, lang='zh'):
+    if lang != 'zh':
+        return None
     try:
-        if lang == 'zh':
-            return ZhWord.objects.get(pk=word_id)
-        else:
-            return EnWord.objects.get(pk=word_id)
-    except (ZhWord.DoesNotExist, EnWord.DoesNotExist):
+        return ZhWord.objects.get(pk=word_id)
+    except ZhWord.DoesNotExist:
         return None
 
 
