@@ -28,10 +28,6 @@ class AIFallbackGateway:
             sl, tl = 'zh', 'vi'
         elif direction == 'vi_zh':
             sl, tl = 'vi', 'zh'
-        elif direction == 'en_vi':
-            sl, tl = 'en', 'vi'
-        elif direction == 'vi_en':
-            sl, tl = 'vi', 'en'
         else:
             sl, tl = 'auto', 'vi'
 
@@ -61,9 +57,7 @@ class AIFallbackGateway:
     @staticmethod
     def get_translation_char_limit(user, mode='zh'):
         """
-        Lấy hạn mức ký tự dịch thuật dựa theo gói tài khoản.
-        - zh: đếm ký tự tiếng Trung (ngắn hơn)
-        - en: đếm ký tự tiếng Anh/Việt (dài hơn)
+        Lấy hạn mức ký tự dịch thuật tiếng Trung/Việt dựa theo gói tài khoản.
         """
         if not user or not user.is_authenticated:
             tier = 'Guest'
@@ -78,22 +72,22 @@ class AIFallbackGateway:
         try:
             config = VolumeLimitConfig.objects.filter(tier__iexact=tier).first()
             if config:
-                return config.translation_zh_limit if mode == 'zh' else config.translation_en_limit
+                return config.translation_zh_limit
         except Exception:
             pass
 
         # Fallback values if DB lookup fails
         tier_lower = tier.lower()
         if tier_lower == 'guest':
-            return 150 if mode == 'zh' else 300
+            return 150
         elif tier_lower == 'plus':
-            return 1000 if mode == 'zh' else 2000
+            return 1000
         elif tier_lower == 'pro':
-            return 2000 if mode == 'zh' else 4000
+            return 2000
         elif tier_lower == 'premium':
-            return 3000 if mode == 'zh' else 6000
+            return 3000
         else: # Free
-            return 500 if mode == 'zh' else 1000
+            return 500
 
     @staticmethod
     def count_words(text, mode='zh'):
@@ -120,17 +114,13 @@ class AIFallbackGateway:
         db_hit = db_lookup_func()
 
         if query and not db_hit:
-            # 1. Xác định hướng dịch thuật (direction)
-            if mode == 'en':
-                direction = 'vi_en'
-            else: # mode == 'zh'
-                import re
-                has_latin = bool(re.search(r'[a-zA-Z]', query))
-                has_chinese = bool(re.search(r'[\u4e00-\u9fff]', query))
-                if has_chinese and not has_latin:
-                    direction = 'zh_vi'
-                else:
-                    direction = 'vi_zh'
+            # 1. Xác định hướng dịch thuật (chỉ hỗ trợ zh <-> vi)
+            has_latin = bool(re.search(r'[a-zA-Z]', query))
+            has_chinese = bool(re.search(r'[\u4e00-\u9fff]', query))
+            if has_chinese and not has_latin:
+                direction = 'zh_vi'
+            else:
+                direction = 'vi_zh'
 
             # Tra cứu bộ nhớ đệm AI (Redis Cache)
             import hashlib
@@ -264,57 +254,32 @@ class AIFallbackGateway:
                 "error": msg
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        # ── Tầng 0: Tra cứu cơ sở dữ liệu đồng bộ (Chỉ áp dụng khi dịch sang Tiếng Việt) ──
-        if direction in ['zh_vi', 'en_vi']:
+        # ── Tầng 0: Tra cứu cơ sở dữ liệu đồng bộ (Chỉ áp dụng khi dịch Trung -> Việt) ──
+        if direction == 'zh_vi':
             q_lower = text_input.lower().strip()
-            
-            if mode == 'zh':
-                from apps.dictionary_zh.models import ZhWord, ZhExample
-                from django.db.models import Q
-                
-                cleaned_query = re.sub(r'[。，、！？. , ! ?]+$', '', q_lower)
-                if cleaned_query:
-                    # 1. Check ZhExample (exact example match)
-                    regex_pattern = r'^' + re.escape(cleaned_query) + r'[。，、！？. , ! ?]*$'
-                    match = ZhExample.objects.filter(chinese__iregex=regex_pattern).first()
-                    if match:
-                        return Response({
-                            'translatedText': match.vietnamese,
-                            'source': 'database',
-                            'status': 'SUCCESS'
-                        }, status=status.HTTP_200_OK)
-                    
-                    # 2. Check ZhWord (dictionary word match)
-                    word_match = ZhWord.objects.filter(Q(word=cleaned_query) | Q(traditional=cleaned_query)).first()
-                    if word_match:
-                        return Response({
-                            'translatedText': word_match.translation_vi,
-                            'source': 'database',
-                            'status': 'SUCCESS'
-                        }, status=status.HTTP_200_OK)
-                        
-            elif mode == 'en':
-                from apps.dictionary_en.models import EnWord, EnExample
-                
-                cleaned_query = re.sub(r'[. , ! ?]+$', '', q_lower)
-                if cleaned_query:
-                    # 1. Check EnExample
-                    match = EnExample.objects.filter(english__iexact=cleaned_query).first()
-                    if match:
-                        return Response({
-                            'translatedText': match.vietnamese,
-                            'source': 'database',
-                            'status': 'SUCCESS'
-                        }, status=status.HTTP_200_OK)
-                    
-                    # 2. Check EnWord
-                    word_match = EnWord.objects.filter(word__iexact=cleaned_query).first()
-                    if word_match:
-                        return Response({
-                            'translatedText': word_match.translation_vi,
-                            'source': 'database',
-                            'status': 'SUCCESS'
-                        }, status=status.HTTP_200_OK)
+            from apps.dictionary_zh.models import ZhWord, ZhExample
+            from django.db.models import Q
+
+            cleaned_query = re.sub(r'[。，、！？. , ! ?]+$', '', q_lower)
+            if cleaned_query:
+                # 1. Check ZhExample (exact example match)
+                regex_pattern = r'^' + re.escape(cleaned_query) + r'[。，、！？. , ! ?]*$'
+                match = ZhExample.objects.filter(chinese__iregex=regex_pattern).first()
+                if match:
+                    return Response({
+                        'translatedText': match.vietnamese,
+                        'source': 'database',
+                        'status': 'SUCCESS'
+                    }, status=status.HTTP_200_OK)
+
+                # 2. Check ZhWord (dictionary word match)
+                word_match = ZhWord.objects.filter(Q(word=cleaned_query) | Q(traditional=cleaned_query)).first()
+                if word_match:
+                    return Response({
+                        'translatedText': word_match.translation_vi,
+                        'source': 'database',
+                        'status': 'SUCCESS'
+                    }, status=status.HTTP_200_OK)
 
         # Determine user tier for SLA routing
         user = request.user

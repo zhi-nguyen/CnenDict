@@ -39,7 +39,6 @@ INSTALLED_APPS = [
     'apps.notes',
     'apps.flashcard_exercises',
     'apps.dictionary_zh',
-    'apps.dictionary_en',
     'apps.users',
     'apps.subscriptions',
     'apps.gamification',
