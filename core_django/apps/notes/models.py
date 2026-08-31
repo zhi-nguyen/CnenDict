@@ -22,7 +22,7 @@ class Notebook(models.Model):
     lang = models.CharField(
         max_length=10,
         default='zh',
-        choices=[('zh', 'Chinese'), ('en', 'English')],
+        choices=[('zh', 'Chinese')],
         verbose_name='Ngôn ngữ'
     )
     created_at = models.DateTimeField(auto_now_add=True)
