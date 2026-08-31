@@ -16,9 +16,9 @@ class Exam(models.Model):
     passing_score = models.IntegerField(default=0, help_text="Điểm đạt")
     language = models.CharField(
         max_length=5,
-        choices=[('en', 'English'), ('zh', 'Chinese')],
+        choices=[('zh', 'Chinese')],
         default='zh',
-        help_text="Ngôn ngữ của đề thi (en/zh)"
+        help_text="Ngôn ngữ của đề thi (zh)"
     )
 
     # exam_settings
