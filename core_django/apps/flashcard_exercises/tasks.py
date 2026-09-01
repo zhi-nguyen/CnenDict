@@ -336,7 +336,7 @@ def check_general_writing_task(self, sentence, lang, user_id=None, cost=0, writi
         from google.genai import errors
 
         client = get_genai_client()
-        lang_name = "tiếng Trung" if lang == "zh" else "tiếng Anh"
+        lang_name = "tiếng Trung"
         system_instruction = f"""Bạn là một trợ lý AI giáo dục chấm bài viết của học sinh bằng {lang_name}.
 Nhiệm vụ của bạn là kiểm tra xem đoạn văn/câu do học sinh tự viết có viết đúng ngữ pháp hay không, đánh giá từ vựng, ngữ pháp và sự mạch lạc.
 Bạn phải trả về một đối tượng JSON hợp lệ duy nhất có cấu trúc sau, không kèm bất kỳ giải thích nào khác ngoài JSON:
