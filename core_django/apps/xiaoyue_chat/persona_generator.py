@@ -164,7 +164,7 @@ def generate_random_persona(user_name: str, gender: str, birth_year: int, contex
         personality = random.choice(PERSONALITY_PROFILES)
 
     # 3. Random Name
-    name_lang = learning_language if learning_language in ["zh", "en"] else "zh"
+    name_lang = "zh"
     if context_setting == "academic":
         agent_name = random.choice(NAMES_POOL["academic"][name_lang][relation_type])
     elif context_setting == "wuxia" and relation_type == "master":

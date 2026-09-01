@@ -123,7 +123,7 @@ def _synthesize_sentence_audio(
     if learning_language == "zh" and not any("\u4e00" <= ch <= "\u9fff" for ch in tts_text):
         return None
 
-    xml_lang = "en-US" if learning_language == "en" else "zh-CN"
+    xml_lang = "zh-CN"
     ssml = (
         f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{xml_lang}'>"
         f"<voice name='{preset['voice']}'>"

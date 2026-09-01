@@ -19,8 +19,7 @@ def _sanitize_text_for_audio(text: str, learning_language: str = "zh") -> str:
         return ""
     
     # Replace triple dots or ellipsis characters with a comma for better voice rhythm
-    comma_char = ',' if learning_language == 'en' else '，'
-    cleaned_text = re.sub(r'(\.{2,}|…+)', comma_char, text)
+    cleaned_text = re.sub(r'(\.{2,}|…+)', '，', text)
     
     if learning_language == "zh":
         # Match one or more Latin/Vietnamese words (with common diacritics), optionally separated by spaces/hyphens
@@ -51,21 +50,7 @@ VOICE_PRESETS = {
     "angry": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "+20%", "volume": "+25%"}
 }
 
-# Voice presets for English (en-US-JennyNeural)
-VOICE_PRESETS_EN = {
-    "neutral": {"voice": "en-US-JennyNeural", "rate": "+0%", "volume": "+0%"},
-    "happy": {"voice": "en-US-JennyNeural", "rate": "+5%", "volume": "+5%"},
-    "excited": {"voice": "en-US-JennyNeural", "rate": "+10%", "volume": "+10%"},
-    "cheerful": {"voice": "en-US-JennyNeural", "rate": "+5%", "volume": "+5%"},
-    "strict": {"voice": "en-US-JennyNeural", "rate": "-2%", "volume": "+5%"},
-    "concerned": {"voice": "en-US-JennyNeural", "rate": "-2%", "volume": "-10%"},
-    "sulking": {"voice": "en-US-JennyNeural", "rate": "-5%", "volume": "-5%"},
-    "angry": {"voice": "en-US-JennyNeural", "rate": "+10%", "volume": "+15%"}
-}
-
 def get_voice_presets(learning_language: str = "zh") -> dict:
-    """Get the appropriate voice presets dictionary based on learning language."""
-    if learning_language == "en":
-        return VOICE_PRESETS_EN
+    """Return Chinese voice presets."""
     return VOICE_PRESETS
 
