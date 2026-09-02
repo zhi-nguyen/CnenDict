@@ -386,8 +386,6 @@ class CoinConfigView(views.APIView):
         chat_message_cost = config.chat_message_cost if config else 1
         writing_base_cost_zh = config.writing_base_cost_zh if config else 1
         writing_increment_cost_zh = config.writing_increment_cost_zh if config else 1
-        writing_base_cost_en = config.writing_base_cost_en if config else 1
-        writing_increment_cost_en = config.writing_increment_cost_en if config else 1
         pdf_normal_export_cost = config.pdf_normal_export_cost if config else 2
         pdf_stroke_export_cost = config.pdf_stroke_export_cost if config else 3
         
@@ -399,8 +397,6 @@ class CoinConfigView(views.APIView):
             "chat_message_cost": chat_message_cost,
             "writing_base_cost_zh": writing_base_cost_zh,
             "writing_increment_cost_zh": writing_increment_cost_zh,
-            "writing_base_cost_en": writing_base_cost_en,
-            "writing_increment_cost_en": writing_increment_cost_en,
             "pdf_normal_export_cost": pdf_normal_export_cost,
             "pdf_stroke_export_cost": pdf_stroke_export_cost,
             "coin_price_vnd": 500,
@@ -424,8 +420,6 @@ class AllCoinConfigsView(views.APIView):
                 "chat_message_cost": config.chat_message_cost,
                 "writing_base_cost_zh": config.writing_base_cost_zh,
                 "writing_increment_cost_zh": config.writing_increment_cost_zh,
-                "writing_base_cost_en": config.writing_base_cost_en,
-                "writing_increment_cost_en": config.writing_increment_cost_en,
                 "pdf_normal_export_cost": config.pdf_normal_export_cost,
                 "pdf_stroke_export_cost": config.pdf_stroke_export_cost,
             })
@@ -486,8 +480,8 @@ class InitiateCoinPurchaseView(views.APIView):
         if not coin_amount or not isinstance(coin_amount, int) or coin_amount <= 0:
             return Response({"error": "Invalid coin_amount. Must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
 
-        if lang not in ['zh', 'en']:
-            return Response({"error": "Invalid language. Must be 'zh' or 'en'."}, status=status.HTTP_400_BAD_REQUEST)
+        if lang != 'zh':
+            return Response({"error": "Invalid language. Only 'zh' is supported."}, status=status.HTTP_400_BAD_REQUEST)
 
         # 500 VND per coin
         COIN_PRICE_VND = 500
@@ -553,7 +547,6 @@ class GamificationDashboardView(views.APIView):
         wallets = CoinService.get_all_balances(user)
 
         zh_level = LevelingService.get_or_create_level(user, 'zh')
-        en_level = LevelingService.get_or_create_level(user, 'en')
 
         return Response({
             'streak': UserStreakSerializer(streak).data,
@@ -561,7 +554,6 @@ class GamificationDashboardView(views.APIView):
             'history': StudyHistorySerializer(history, many=True).data,
             'wallets': {
                 'zh': {'name': 'Linh Thạch', **wallets['zh']},
-                'en': {'name': 'Coin', **wallets['en']},
             },
             'levels': {
                 'zh': {
@@ -570,12 +562,6 @@ class GamificationDashboardView(views.APIView):
                     'exp_required': LevelingService.exp_required_for_level(zh_level.level),
                     'total_exp': zh_level.total_exp,
                 },
-                'en': {
-                    'level': en_level.level,
-                    'current_exp': en_level.current_exp,
-                    'exp_required': LevelingService.exp_required_for_level(en_level.level),
-                    'total_exp': en_level.total_exp,
-                }
             }
         }, status=status.HTTP_200_OK)
 
@@ -586,16 +572,14 @@ class LevelInfoView(views.APIView):
     def get(self, request, lang=None):
         user = request.user
         if lang:
-            if lang not in ['zh', 'en']:
-                return Response({"error": "Language must be 'zh' or 'en'."}, status=status.HTTP_400_BAD_REQUEST)
-            level_obj = LevelingService.get_or_create_level(user, lang)
+            if lang != 'zh':
+                return Response({"error": "Only 'zh' is supported."}, status=status.HTTP_400_BAD_REQUEST)
+            level_obj = LevelingService.get_or_create_level(user, 'zh')
             serializer = UserLanguageLevelSerializer(level_obj)
             return Response(serializer.data, status=status.HTTP_200_OK)
-        
-        # Ensure they both exist
+
         LevelingService.get_or_create_level(user, 'zh')
-        LevelingService.get_or_create_level(user, 'en')
-        levels = UserLanguageLevel.objects.filter(user=user)
+        levels = UserLanguageLevel.objects.filter(user=user, lang='zh')
         serializer = UserLanguageLevelSerializer(levels, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -704,8 +688,8 @@ class PurchaseItemView(views.APIView):
 
         if not reward_item_id:
             return Response({"error": "reward_item_id là bắt buộc."}, status=status.HTTP_400_BAD_REQUEST)
-        if lang not in ['zh', 'en']:
-            return Response({"error": "Ngôn ngữ không hợp lệ. Chỉ chấp nhận 'zh' hoặc 'en'."}, status=status.HTTP_400_BAD_REQUEST)
+        if lang != 'zh':
+            return Response({"error": "Ngôn ngữ không hợp lệ. Chỉ chấp nhận 'zh'."}, status=status.HTTP_400_BAD_REQUEST)
         if payment_method not in ['free', 'paid', 'shop']:
             return Response({"error": "Phương thức thanh toán không hợp lệ."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -785,9 +769,7 @@ class ClaimQuestRewardView(views.APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, progress_id):
-        lang = request.data.get('lang', 'zh')
-        if lang not in ['zh', 'en']:
-            lang = 'zh'
+        lang = 'zh'
 
         try:
             result = QuestService.claim_reward(
