@@ -134,8 +134,7 @@ def refill_individual_wallet_task(self, user_id: str, tier: str):
         return
     
     try:
-        for lang in ['zh', 'en']:
-            CoinService.apply_weekly_refill_for_wallet(user, lang, tier)
+        CoinService.apply_weekly_refill_for_wallet(user, 'zh', tier)
     except Exception as e:
         logger.error(f"Failed refill for user {user_id} (tier={tier}): {e}", exc_info=True)
         raise self.retry(exc=e)

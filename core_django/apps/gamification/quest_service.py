@@ -236,7 +236,7 @@ class QuestService:
             raise AlreadyClaimedError("Phần thưởng cho nhiệm vụ này đã được nhận trước đó.")
 
         # Xác định ngôn ngữ để cộng EXP và Coin
-        reward_lang = quest.lang if quest.lang in ['zh', 'en'] else (target_lang if target_lang in ['zh', 'en'] else 'zh')
+        reward_lang = 'zh'
 
         # 1. Cấp EXP
         exp_result = None
