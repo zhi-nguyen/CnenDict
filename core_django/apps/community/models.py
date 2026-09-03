@@ -7,11 +7,11 @@ from django.conf import settings
 # ═══════════════════════════════════════════
 
 class WordComment(models.Model):
-    """Bình luận trên 1 từ trong hệ thống dictionary (ZhWord hoặc EnWord)"""
+    """Bình luận trên 1 từ trong hệ thống dictionary (ZhWord)"""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='word_comments')
-    word_id = models.UUIDField(db_index=True)         # ID của ZhWord hoặc EnWord
-    lang = models.CharField(max_length=10, choices=[('zh', 'Chinese'), ('en', 'English')])
+    word_id = models.UUIDField(db_index=True)         # ID của ZhWord
+    lang = models.CharField(max_length=10, choices=[('zh', 'Chinese')], default='zh')
     content = models.TextField(max_length=500)
     upvotes = models.IntegerField(default=0)     # Denormalized count
     downvotes = models.IntegerField(default=0)   # Denormalized count
@@ -61,7 +61,7 @@ class ForumPost(models.Model):
     """Bài đăng/topic trong diễn đàn cộng đồng"""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='forum_posts')
-    lang = models.CharField(max_length=10, choices=[('zh', 'Chinese'), ('en', 'English')], db_index=True)
+    lang = models.CharField(max_length=10, choices=[('zh', 'Chinese')], default='zh', db_index=True)
     content = models.TextField(max_length=2000)
     image_url = models.URLField(max_length=500, blank=True, default='') # Tối đa 1 ảnh (đường dẫn GCS permanent)
     like_count = models.IntegerField(default=0)  # Denormalized

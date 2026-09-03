@@ -19,7 +19,7 @@ def refresh_all_leaderboards():
     Sinh snapshot mới và lấy TOP 50 cho từng loại bảng xếp hạng
     """
     logger.info("Starting scheduled leaderboard refresh...")
-    for lang in ['zh', 'en']:
+    for lang in ['zh']:
         try:
             refresh_coin_leaderboard(lang, 'paid')
             refresh_coin_leaderboard(lang, 'free')
