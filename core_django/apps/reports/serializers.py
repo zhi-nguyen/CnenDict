@@ -3,14 +3,11 @@ from .models import ContentReport, FeatureReport, SupportRequest, TicketComment
 
 # Import các model từ hệ thống để validate động
 from apps.dictionary_zh.models import ZhWord, ZhExample
-from apps.dictionary_en.models import EnWord, EnExample
 from apps.exams.models import Question, Option
 
 MODEL_MAPPING = {
     'zh_word': ZhWord,
-    'en_word': EnWord,
     'zh_example': ZhExample,
-    'en_example': EnExample,
     'exam_question': Question,
     'exam_option': Option,
 }
