@@ -336,6 +336,11 @@ class XiaoyueChatPersonaView(APIView):
         birth_year = request.data.get("birth_year")
         context_setting = request.data.get("context_setting")
         learning_language = request.data.get("learning_language", "zh")
+        if learning_language != "zh":
+            return Response(
+                {"error": "Hiện chỉ hỗ trợ gia sư tiếng Trung (learning_language='zh')."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         user_level = request.data.get("user_level", "Beginner")
         relation_choice = request.data.get("relation_choice")
         
@@ -358,7 +363,7 @@ class XiaoyueChatPersonaView(APIView):
                 note=f'Tạo gia sư ({learning_language})'
             )
         except InsufficientCoinsError:
-            lang_name = "Linh Thạch" if learning_language == "zh" else "Coin"
+            lang_name = "Linh Thạch"
             return Response(
                 {"detail": f"Không đủ {lang_name} để tạo gia sư. Hãy học thêm flashcard!"},
                 status=status.HTTP_403_FORBIDDEN

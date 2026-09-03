@@ -12,17 +12,12 @@ logger = logging.getLogger(__name__)
 
 TTS_CACHE_DIR = os.environ.get("TTS_CACHE_DIR", os.path.join("/app", "media", "tts_cache"))
 DEFAULT_ZH_VOICE = os.environ.get("DEFAULT_ZH_VOICE", "zh-CN-XiaoxiaoNeural")
-DEFAULT_EN_VOICE = os.environ.get("DEFAULT_EN_VOICE", "en-US-AriaNeural")
 GS_BUCKET_NAME = os.environ.get("GS_BUCKET_NAME", "")
 
 VOICE_MAPPING = {
     "zh": {
         "female": "zh-CN-XiaoxiaoNeural",
         "male": "zh-CN-YunxiNeural",
-    },
-    "en": {
-        "female": "en-US-AriaNeural",
-        "male": "en-US-GuyNeural",
     },
 }
 
@@ -55,8 +50,6 @@ def get_gcs_bucket():
 def resolve_voice(lang: str = "zh", voice: Optional[str] = None) -> str:
     if voice and voice.strip():
         return voice.strip()
-    if (lang or "zh").lower() == "en":
-        return DEFAULT_EN_VOICE
     return DEFAULT_ZH_VOICE
 
 

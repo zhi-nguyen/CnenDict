@@ -29,6 +29,11 @@ class GenerateExerciseView(APIView):
                 {"error": "Query parameter 'word' is required."},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        if lang != 'zh':
+            return Response(
+                {"error": "Chỉ hỗ trợ bài tập tiếng Trung (lang='zh')."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         # 1. Check DB Cache & User History
         exercises = FlashcardExercise.objects.filter(word=word, lang=lang)
@@ -137,37 +142,27 @@ class CheckWritingView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Language validation
-        if lang == 'zh':
-            if not re.search(r'[\u4e00-\u9fff]', sentence):
-                return Response(
-                    {"error": "Vui lòng viết câu bằng tiếng Trung (chữ Hán)."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            if re.search(r'[a-zA-Z]', sentence):
-                return Response(
-                    {"error": "Câu viết tiếng Trung không được chứa các từ không phải tiếng Trung (chữ Latin)."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-        elif lang == 'en':
-            if not re.search(r'[a-zA-Z]', sentence):
-                return Response(
-                    {"error": "Vui lòng viết câu bằng tiếng Anh."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            if re.search(r'[\u4e00-\u9fff]', sentence):
-                return Response(
-                    {"error": "Câu viết tiếng Anh không được chứa chữ Trung Quốc."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
+        if lang != 'zh':
+            return Response(
+                {"error": "Chỉ hỗ trợ luyện viết tiếng Trung (lang='zh')."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
-        # Word/character count validation (limit 30)
-        if lang == 'en':
-            word_count = len(sentence.split())
-            limit_msg = "Câu viết tiếng Anh không được vượt quá 30 từ."
-        else:
-            word_count = len(sentence.replace(' ', ''))
-            limit_msg = "Câu viết tiếng Trung không được vượt quá 30 chữ."
+        # Language validation
+        if not re.search(r'[\u4e00-\u9fff]', sentence):
+            return Response(
+                {"error": "Vui lòng viết câu bằng tiếng Trung (chữ Hán)."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if re.search(r'[a-zA-Z]', sentence):
+            return Response(
+                {"error": "Câu viết tiếng Trung không được chứa các từ không phải tiếng Trung (chữ Latin)."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Character count validation (limit 30)
+        word_count = len(sentence.replace(' ', ''))
+        limit_msg = "Câu viết tiếng Trung không được vượt quá 30 chữ."
 
         if word_count > 30:
             return Response(
@@ -180,14 +175,9 @@ class CheckWritingView(APIView):
         config = CoinService.get_coin_config(user_tier)
         
         # Calculate cost based on length
-        if lang == 'zh':
-            length = len(sentence.replace(' ', ''))
-            base_cost = config.writing_base_cost_zh if config else 1
-            increment_cost = config.writing_increment_cost_zh if config else 1
-        else:
-            length = len(sentence.split())
-            base_cost = config.writing_base_cost_en if config else 1
-            increment_cost = config.writing_increment_cost_en if config else 1
+        length = len(sentence.replace(' ', ''))
+        base_cost = config.writing_base_cost_zh if config else 1
+        increment_cost = config.writing_increment_cost_zh if config else 1
             
         cost = base_cost
         if length >= 50:
@@ -290,43 +280,32 @@ class CheckGeneralWritingView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        if lang != 'zh':
+            return Response(
+                {"error": "Chỉ hỗ trợ luyện viết tiếng Trung (lang='zh')."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         # Language validation
-        if lang == 'zh':
-            if not re.search(r'[\u4e00-\u9fff]', sentence):
-                return Response(
-                    {"error": "Vui lòng viết đoạn văn bằng tiếng Trung (chữ Hán)."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            if re.search(r'[a-zA-Z]', sentence):
-                return Response(
-                    {"error": "Đoạn văn viết tiếng Trung không được chứa các từ không phải tiếng Trung (chữ Latin)."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-        elif lang == 'en':
-            if not re.search(r'[a-zA-Z]', sentence):
-                return Response(
-                    {"error": "Vui lòng viết đoạn văn bằng tiếng Anh."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            if re.search(r'[\u4e00-\u9fff]', sentence):
-                return Response(
-                    {"error": "Đoạn văn viết tiếng Anh không được chứa chữ Trung Quốc."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
+        if not re.search(r'[\u4e00-\u9fff]', sentence):
+            return Response(
+                {"error": "Vui lòng viết đoạn văn bằng tiếng Trung (chữ Hán)."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if re.search(r'[a-zA-Z]', sentence):
+            return Response(
+                {"error": "Đoạn văn viết tiếng Trung không được chứa các từ không phải tiếng Trung (chữ Latin)."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         user_tier = getattr(request.user.subscription, 'tier', 'Free') if hasattr(request.user, 'subscription') else 'Free'
         from apps.gamification.coin_service import CoinService, InsufficientCoinsError
         config = CoinService.get_coin_config(user_tier)
         
         # Calculate cost based on length
-        if lang == 'zh':
-            length = len(sentence.replace(' ', ''))
-            base_cost = config.writing_base_cost_zh if config else 1
-            increment_cost = config.writing_increment_cost_zh if config else 1
-        else:
-            length = len(sentence.split())
-            base_cost = config.writing_base_cost_en if config else 1
-            increment_cost = config.writing_increment_cost_en if config else 1
+        length = len(sentence.replace(' ', ''))
+        base_cost = config.writing_base_cost_zh if config else 1
+        increment_cost = config.writing_increment_cost_zh if config else 1
             
         cost = base_cost
         if length >= 50:

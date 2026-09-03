@@ -10,7 +10,6 @@ urlpatterns = [
     path('api/v1/flashcard/', include('apps.flashcard_exercises.urls')),
     path('api/v1/exams/', include('apps.exams.urls')),
     path('api/v1/dictionary/zh/', include('apps.dictionary_zh.urls')),
-    path('api/v1/dictionary/en/', include('apps.dictionary_en.urls')),
     path('api/v1/users/', include('apps.users.urls')),
     path('api/v1/gamification/', include('apps.gamification.urls')),
     path('api/v1/subscriptions/', include('apps.subscriptions.urls')),

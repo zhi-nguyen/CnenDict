@@ -5,7 +5,6 @@ from django.conf import settings
 
 class AssessmentTask(models.Model):
     LANGUAGE_CHOICES = [
-        ('en', 'English'),
         ('zh', 'Chinese'),
     ]
 
@@ -33,7 +32,7 @@ class AssessmentTask(models.Model):
     )
     audio_file = models.FileField(upload_to='audio_temp/')
     target_text = models.TextField(blank=True, default='')
-    language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default='en')
+    language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default='zh')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
     refund_status = models.CharField(
         max_length=20,

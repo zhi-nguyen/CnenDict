@@ -8,7 +8,6 @@ gunicorn
 psycopg2-binary
 pgvector
 dj-database-url
-pyspellchecker
 google-generativeai 
 google-cloud-aiplatform 
 djangorestframework-simplejwt 

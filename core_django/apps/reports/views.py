@@ -53,14 +53,13 @@ class ContentReportView(APIView):
         # Kích hoạt nghiệp vụ tự động nếu report_type == 'image'
         if report.report_type == 'image':
             word_id = str(report.object_id)
-            lang = 'zh' if report.content_type == 'zh_word' else 'en'
+            lang = 'zh'
             guest_id = report.guest_id
             user_id = str(reporter.id) if reporter else (guest_id if str(guest_id).startswith('guest_') else f"guest_{guest_id}")
 
             # Đẩy Celery task xử lý tái sinh ảnh bất đồng bộ
             trigger_image_regeneration_task.apply_async(
                 args=[word_id, lang, user_id],
-                queue='queue_core'
             )
 
         return Response(

@@ -51,7 +51,6 @@ class CoinService:
     def get_all_balances(user) -> dict:
         return {
             'zh': CoinService.get_balance(user, 'zh'),
-            'en': CoinService.get_balance(user, 'en'),
         }
 
     # ────────────────── EARN ──────────────────
@@ -312,9 +311,8 @@ class CoinService:
 
     @staticmethod
     def apply_tier_reset(user, new_tier='Free'):
-        """Reset cả 2 ví."""
-        for lang in ['zh', 'en']:
-            CoinService.apply_tier_reset_for_wallet(user, lang, new_tier)
+        """Reset ví Linh Thạch."""
+        CoinService.apply_tier_reset_for_wallet(user, 'zh', new_tier)
 
     # ────────────────── PURCHASE ──────────────────
 
@@ -350,8 +348,8 @@ class CoinService:
             return []
 
         transactions = []
-        for lang in ['zh', 'en']:
-            initial_amount = config.initial_coins_zh if lang == 'zh' else config.initial_coins_en
+        for lang in ['zh']:
+            initial_amount = config.initial_coins_zh
             if initial_amount <= 0:
                 continue
 
