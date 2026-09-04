@@ -104,7 +104,6 @@ services:
       - DATABASE_URL=${DATABASE_URL}
       - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://:xiaoyue_redis_secret@redis:6379/0}
       - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://:xiaoyue_redis_secret@redis:6379/0}
-      - AI_SERVICE_EN_URL=${AI_SERVICE_EN_URL}
       - AI_SERVICE_ZH_URL=${AI_SERVICE_ZH_URL}
       - GOOGLE_APPLICATION_CREDENTIALS=/app/key.json
     env_file:
