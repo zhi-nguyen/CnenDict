@@ -2,7 +2,7 @@ version: "3.8"
 
 # ══════════════════════════════════════════════════════════════
 #  XiaoYueDict — Cloud VPS Stack
-#  Runs ALL services EXCEPT ai-service-en & ai-service-zh
+#  Runs ALL services EXCEPT ai-service-zh
 #  (AI services run on local GPU machine, accessed via private IP)
 #
 #  Usage:
