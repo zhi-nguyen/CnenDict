@@ -7,10 +7,6 @@ on:
     paths:
       - 'core_django/**'
       - 'ws_gateway/**'
-      - 'pdf_service/**'
-      - 'tts_service/**'
-      - 'image_service/**'
-      - 'ai_chat_service/**'
       - 'nginx/**'
       - 'docker-compose.cloud.yml'
       - '.github/workflows/deploy-backend.yml'
@@ -20,10 +16,6 @@ on:
     paths:
       - 'core_django/**'
       - 'ws_gateway/**'
-      - 'pdf_service/**'
-      - 'tts_service/**'
-      - 'image_service/**'
-      - 'ai_chat_service/**'
       - 'nginx/**'
       - 'docker-compose.cloud.yml'
       - '.github/workflows/deploy-backend.yml'

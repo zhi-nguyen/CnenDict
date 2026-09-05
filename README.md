@@ -1,6 +1,6 @@
 # XiaoYueDict - Backend
 
-Django REST API Gateway + Celery Task Queue + Microservices
+Chinese Dictionary & Learning Platform — Django Monolith + Celery Task Queue + Lightweight WS Gateway + GPU Scorer
 
 <p align="left">
   <img src="https://img.shields.io/badge/Python-3.10-3776AB?style=flat-square&logo=python&logoColor=white" />
@@ -17,12 +17,12 @@ Django REST API Gateway + Celery Task Queue + Microservices
 
 | Metric | Value |
 |---|---|
-| **Django Apps** | **16** |
-| Source files | ~160 files |
+| **Django Apps** | **15** (Chinese-only backend) |
 | Celery scheduled tasks | 6 |
-| API endpoints | 16 URL namespaces |
-| Docker containers (full stack) | 15 |
-| Total Commits | 125 |
+| Celery workers | 2 (`queue_default`, `queue_ai`) |
+| API endpoints | 14 URL namespaces |
+| Docker containers (Cloud VPS) | 8 |
+| Docker containers (Local GPU) | 1 (`ai-service-zh`) |
 
 ---
 
@@ -34,32 +34,21 @@ Django REST API Gateway + Celery Task Queue + Microservices
            │ HTTPS / WSS
            ▼
 [ Nginx Reverse Proxy (80/443) ]
-     ├── /api/core/*  ──► [ Django API Gateway (8080) ]
-     │                         ├── Database: [ PostgreSQL + pgvector (5432) ]
-     │                         ├── Cache: [ Redis (6379 / DB 1) ]
-     │                         └── Internal Microservice Calls:
-     │                                ├── [ AI English Scorer (8000) ]
-     │                                └── [ AI Chinese Scorer (8001) ]
+     ├── /api/core/*, /api/v1/tts, /api/image/community/*
+     │          ──► [ Django Monolith (8080) ]
+     │                ├── Database: [ PostgreSQL + pgvector (5432) ]
+     │                ├── Cache & Broker: [ Redis (6379) ]
+     │                └── In-process modules: PDF (ReportLab), TTS (edge-tts), Image (Imagen/Pillow)
      │
-     ├── /ws/*        ──► [ WebSocket Gateway (8005) ]
-     │                         └── Pub/Sub: [ Redis (6379 / DB 0) ]
-     │
-     ├── /api/v1/tts  ──► [ TTS Service (8002) ]
-     │                         └── Storage: [ Google Cloud Storage ]
-     │
-     ├── /api/image/* ──► [ Image Service (8003) ]
-     │                         └── Storage: [ Google Cloud Storage ]
+     ├── /ws/*  ──► [ WebSocket Gateway (8005) ]
+     │                └── Pub/Sub: [ Redis (6379 / DB 0) ]
      │
      └── /static/* & /media/* (Served directly from Docker Volumes)
 
-[ Django API Gateway ] ──► Queue Broker (Redis DB 0) ──► [ Celery Workers (5 tiers) ]
-                                                               ├── queue_core: Image Gen, Translation, PDF, Leaderboard
-                                                               ├── queue_paid: AI Scoring (Paid users)
-                                                               ├── queue_free: AI Scoring (Free users)
-                                                               ├── queue_guest: AI Scoring (Guest users)
-                                                               └── queue_chat: RAG, Summarization, AI Chat
-
-[ AI Chat Service ] ◄── Redis PubSub ──► [ Django xiaoyue_chat ] ──► Gemini 2.5 Flash
+[ Django Monolith ] ──► Queue Broker (Redis DB 0) ──► [ Celery Workers (2 queues) ]
+                                                        ├── queue_default: PDF, TTS, Image, Translation, Leaderboard, Cron
+                                                        └── queue_ai: Pronunciation Scoring (ZH), AI Chat (Gemini + Azure TTS), RAG, Exercises
+                                                                └── HTTP (Tailscale) ──► [ AI Chinese Scorer (8001, GPU) ]
 ```
 
 ---
@@ -70,10 +59,9 @@ Django REST API Gateway + Celery Task Queue + Microservices
 core_django/
 ├── core_project/                 # Django project settings
 │   ├── settings.py               # Config, CORS, JWT, Celery, Cache
-│   ├── urls.py                   # Root URL routing (16 API namespaces)
+│   ├── urls.py                   # Root URL routing (14 API namespaces)
 │   ├── authentication.py         # Cookie-based JWT auth
-│   ├── celery.py                 # Celery app config
-│   ├── routers.py                # UserTierRouter (queue routing)
+│   ├── celery.py                 # Celery app config (queue_default, queue_ai)
 │   ├── exceptions.py             # Custom exception handler
 │   └── ws_utils.py               # WebSocket notification helper
 │
@@ -84,12 +72,7 @@ core_django/
 │   │   ├── tasks.py              #    AI translation (Gemini 2.5 Flash)
 │   │   └── urls.py               #    /api/v1/dictionary/zh/
 │   │
-│   ├── dictionary_en/            # English Dictionary
-│   │   ├── models.py             #    EnWord, EnDefinition, EnExample
-│   │   ├── views.py              #    Full-text search + frequency ranking
-│   │   └── urls.py               #    /api/v1/dictionary/en/
-│   │
-│   ├── assessments/              # Pronunciation Assessment
+│   ├── assessments/              # Pronunciation Assessment (Chinese only)
 │   │   ├── models.py             #    AssessmentTask (async queue)
 │   │   ├── views.py              #    Upload audio -> AI scoring
 │   │   ├── tasks.py              #    Celery: proxy to AI services

@@ -20,8 +20,6 @@ services:
         condition: service_started
       ws-gateway:
         condition: service_started
-      ai-service-en:
-        condition: service_started
       ai-service-zh:
         condition: service_started
 
@@ -98,7 +96,6 @@ services:
       - DATABASE_URL=${DATABASE_URL}
       - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://:xiaoyue_redis_secret@redis:6379/0}
       - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://:xiaoyue_redis_secret@redis:6379/0}
-      - AI_SERVICE_EN_URL=${AI_SERVICE_EN_URL:-http://ai-service-en:8000/api/v1/score}
       - AI_SERVICE_ZH_URL=${AI_SERVICE_ZH_URL:-http://ai-service-zh:8001/api/v1/score}
     env_file:
       - .env
@@ -139,15 +136,12 @@ services:
         condition: service_healthy
       core-django:
         condition: service_started
-      ai-service-en:
-        condition: service_started
       ai-service-zh:
         condition: service_started
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://:xiaoyue_redis_secret@redis:6379/0}
       - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://:xiaoyue_redis_secret@redis:6379/0}
-      - AI_SERVICE_EN_URL=${AI_SERVICE_EN_URL:-http://ai-service-en:8000/api/v1/score}
       - AI_SERVICE_ZH_URL=${AI_SERVICE_ZH_URL:-http://ai-service-zh:8001/api/v1/score}
       - GOOGLE_APPLICATION_CREDENTIALS=/app/key.json
     volumes:
@@ -185,41 +179,6 @@ services:
       timeout: 10s
       retries: 5
       start_period: 180s
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [ gpu ]
-    restart: always
-    networks:
-      - xiaoyue-network
-
-  # ══════════════════════════════════════════════════════════
-  #  AI SERVICE — ENGLISH — 4 CPU / 16 GB RAM
-  # ══════════════════════════════════════════════════════════
-
-  ai-service-en:
-    build:
-      context: ./ai_service_en
-    ports:
-      - "8000:8000"
-    volumes:
-      - ./ai_service_en/model:/app/model
-    environment:
-      - ONNX_MODEL_PATH=/app/model/pronunciation_scorer_fp16.onnx
-      - WHISPER_MODEL_SIZE=base.en
-      - WHISPER_CACHE_DIR=/app/model/whisper_cache
-      - ORT_INTRA_OP_THREADS=2
-      - ORT_INTER_OP_THREADS=1
-      - OMP_NUM_THREADS=2
-    healthcheck:
-      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 120s
     deploy:
       resources:
         reservations:
