@@ -15,9 +15,7 @@ class ContentReport(models.Model):
 
     CONTENT_TYPE_CHOICES = [
         ('zh_word', 'ZhWord'),
-        ('en_word', 'EnWord'),
         ('zh_example', 'ZhExample'),
-        ('en_example', 'EnExample'),
         ('exam_question', 'Exam Question'),
         ('exam_option', 'Exam Option'),
     ]

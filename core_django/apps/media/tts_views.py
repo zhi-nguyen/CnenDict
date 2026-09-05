@@ -6,7 +6,9 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from rest_framework import status
 from django.core.cache import cache
+from django.http import FileResponse
 
+from .services.tts_service import synthesize_tts_file
 from .tts_tasks import generate_tts_audio_task
 
 logger = logging.getLogger(__name__)
@@ -77,12 +79,10 @@ class TriggerTTSView(APIView):
         # 3. Resolve user_id / guest_id for WebSocket routing
         if request.user.is_authenticated:
             user_id = str(request.user.id)
-            user_tier = getattr(request.user.subscription, 'tier', 'Free') if hasattr(request.user, 'subscription') else 'Free'
         else:
             user_id = request.headers.get('X-Guest-ID') or request.query_params.get('guest_id')
             if not user_id:
                 user_id = f"guest_{uuid.uuid4()}"
-            user_tier = 'Guest'
 
         # 4. Trigger Celery background task
         task_id = str(uuid.uuid4())
@@ -94,7 +94,6 @@ class TriggerTTSView(APIView):
                 'text': text,
                 'voice': voice,
                 'cache_key': cache_key,
-                'user_tier': user_tier
             }
         )
 
@@ -196,15 +195,13 @@ class BatchTriggerTTSView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Resolve user_id and user_tier for WebSocket routing (same as TriggerTTSView)
+        # Resolve user_id for WebSocket routing (same as TriggerTTSView)
         if request.user.is_authenticated:
             user_id = str(request.user.id)
-            user_tier = getattr(request.user.subscription, 'tier', 'Free') if hasattr(request.user, 'subscription') else 'Free'
         else:
             user_id = request.headers.get('X-Guest-ID') or request.query_params.get('guest_id')
             if not user_id:
                 user_id = f"guest_{uuid.uuid4()}"
-            user_tier = 'Guest'
 
         results = []
         # Build all cache keys
@@ -265,7 +262,6 @@ class BatchTriggerTTSView(APIView):
                     'text': text,
                     'voice': voice,
                     'cache_key': cache_key,
-                    'user_tier': user_tier
                 }
             )
             logger.info(f"Batch trigger: enqueued async TTS task {task_id} for user {user_id}. Text: {text[:20]}")
@@ -276,4 +272,40 @@ class BatchTriggerTTSView(APIView):
             })
 
         return Response({"results": results}, status=status.HTTP_200_OK)
+
+
+class DirectTTSStreamView(APIView):
+    """
+    GET /api/v1/tts?text=...&lang=zh&voice=...
+    Backward-compatible endpoint replacing standalone tts-service behind Nginx.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request, *args, **kwargs):
+        text = request.query_params.get('text', '').strip()
+        lang = request.query_params.get('lang', 'zh').strip()
+        voice = request.query_params.get('voice', '').strip() or None
+
+        if not text:
+            return Response(
+                {"detail": "Text cannot be empty"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            local_path, filename = synthesize_tts_file(text=text, lang=lang, voice=voice)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as exc:
+            logger.error(f"Direct TTS synthesis failed: {exc}", exc_info=True)
+            return Response(
+                {"detail": "TTS generation service is temporarily unavailable."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return FileResponse(
+            open(local_path, "rb"),
+            content_type="audio/mpeg",
+            filename=filename,
+        )
 

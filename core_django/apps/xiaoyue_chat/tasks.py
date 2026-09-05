@@ -56,66 +56,68 @@ def persist_chat_messages(user_id: str, messages: list, persona_id: str = None) 
     return False
 
 
-@shared_task(queue='queue_chat')
-def dispatch_chat_request(user_id, user_text, user_role=None, user_level=None, topic=None, user_name=None, **kwargs):
-    """
-    Celery task to dispatch a chat request to Redis Pub/Sub.
-    1. Increments chat:counter:{user_id}:{persona_id}
-    2. Trims active chat history in Redis to 20 messages (persisting overflow to DB)
-    3. If counter > 10, queries pgvector to get past context related to the user's input for this specific persona
-    4. If counter % 6 == 0, dispatches async_summarize_and_embed for the last 6 messages
-    5. Publishes complete payload (with user_text, persona_id, and past_context) to Redis channel
-    """
+@shared_task(queue='queue_ai')
+def run_ai_chat_turn(user_id, user_text, user_role=None, user_level=None, topic=None, user_name=None, **kwargs):
+    """Execute one AI chat turn in-process on queue_ai (replaces dispatch_chat_request)."""
+    from django.db import close_old_connections
+    from django.conf import settings as django_settings
+    from .services.chat_runner import execute_chat_turn
+
     coin_group_id = kwargs.pop("coin_group_id", None)
     coin_lang = kwargs.pop("coin_lang", None)
     coin_cost = kwargs.pop("coin_cost", 0)
 
     try:
         redis_client = get_redis_client()
-        from django.conf import settings as django_settings
-
         user_id_str = str(user_id)
         persona_id = kwargs.get("persona_id")
 
-        if not persona_id:
-            logger.warning(f"dispatch_chat_request called without persona_id for user {user_id_str}")
-
-        # 1. State Counter (scoped by persona)
         counter_key = f"chat:counter:{user_id_str}:{persona_id}" if persona_id else f"chat:counter:{user_id_str}"
         counter = redis_client.incr(counter_key)
-        redis_client.expire(counter_key, 30 * 24 * 60 * 60)  # 30 days
+        redis_client.expire(counter_key, 30 * 24 * 60 * 60)
 
-        # 2. Check and persist chat history exceeding 20 messages (10 turns) (scoped by persona)
         redis_key = f"chat:history:{user_id_str}:{persona_id}" if persona_id else f"chat:history:{user_id_str}"
-        try:
-            current_len = redis_client.llen(redis_key)
-            if current_len > 20:
-                overflow_count = current_len - 20
-                popped_messages = []
-                for _ in range(overflow_count):
-                    val = redis_client.lpop(redis_key)
-                    if val:
-                        if isinstance(val, bytes):
-                            val = val.decode("utf-8")
-                        popped_messages.append(json.loads(val))
 
-                if popped_messages:
-                    persist_chat_messages.delay(user_id_str, popped_messages, persona_id=persona_id)
-        except Exception as trim_err:
-            logger.error(f"Failed to check/trim chat history in Redis for user {user_id_str} (persona {persona_id}): {trim_err}")
-
-        # 3. Retrieve past context via RAG if counter > threshold
         past_context = ""
         if counter > django_settings.CHAT_RAG_THRESHOLD:
             try:
                 past_context = _retrieve_rag_context(user_id_str, user_text, persona_id=persona_id)
             except Exception as rag_err:
-                logger.error(f"Failed to retrieve RAG context for user {user_id_str} (persona {persona_id}): {rag_err}", exc_info=True)
+                logger.error(f"Failed to retrieve RAG context for user {user_id_str}: {rag_err}", exc_info=True)
 
-        # 4. Trigger periodic summarization if counter is a multiple of cycle
+        persona = kwargs.get("persona") or {
+            "id": persona_id,
+            "agent_name": "小月",
+            "agent_birth_year": 2005,
+            "personality_type": "cheerful",
+            "personality_desc": "Vui vẻ, hoạt bát",
+            "avatar_emoji": "🌸",
+            "context_setting": kwargs.get("context_setting") or "wuxia",
+            "learning_language": kwargs.get("learning_language") or "zh",
+            "user_level": user_level or "Beginner",
+            "user_name": user_name or "Sư huynh",
+            "user_gender": "male",
+            "user_birth_year": 2004,
+            "user_honorific": user_role or "师兄",
+            "agent_self_ref": "妹妹",
+            "joy_sensitivity": 1.5,
+            "joy_decay_rate": 0.2,
+            "sad_sensitivity": 0.4,
+            "sad_decay_rate": 0.8,
+        }
+        emotion = kwargs.get("emotion", {"joy": 0.5, "sad": 0.1})
+
+        execute_chat_turn(
+            user_id=user_id_str,
+            user_text=user_text,
+            persona=persona,
+            emotion=emotion,
+            persona_id=persona_id,
+            past_context=past_context,
+        )
+
         if counter % django_settings.CHAT_SUMMARY_CYCLE == 0:
             try:
-                # 6 turns = 12 messages (1 user message + 1 assistant message per turn)
                 num_messages = django_settings.CHAT_SUMMARY_CYCLE * 2
                 recent_vals = redis_client.lrange(redis_key, -num_messages, -1)
                 messages = []
@@ -127,100 +129,31 @@ def dispatch_chat_request(user_id, user_text, user_role=None, user_level=None, t
                 if messages:
                     async_summarize_and_embed.delay(user_id_str, messages, persona_id=persona_id)
             except Exception as sum_err:
-                logger.error(f"Failed to trigger summarization for user {user_id_str} (persona {persona_id}): {sum_err}")
+                logger.error(f"Failed to trigger summarization for user {user_id_str}: {sum_err}")
 
-        # 5. Extract persona and emotion (with fallbacks for legacy/direct calls)
-        persona = kwargs.get("persona")
-        emotion = kwargs.get("emotion", {"joy": 0.5, "sad": 0.1})
-
-        if not persona:
-            # Generate a default wuxia persona to avoid crash
-            persona = {
-                "id": persona_id,
-                "agent_name": "小月",
-                "agent_birth_year": 2005,
-                "personality_type": "cheerful",
-                "personality_desc": "Vui vẻ, hoạt bát",
-                "avatar_emoji": "🌸",
-                "context_setting": kwargs.get("context_setting") or "wuxia",
-                "learning_language": kwargs.get("learning_language") or "zh",
-                "user_level": user_level or "Beginner",
-                "user_name": user_name or "Sư huynh",
-                "user_gender": "male",
-                "user_birth_year": 2004,
-                "user_honorific": user_role or "师兄",
-                "agent_self_ref": "妹妹",
-                "joy_sensitivity": 1.5,
-                "joy_decay_rate": 0.2,
-                "sad_sensitivity": 0.4,
-                "sad_decay_rate": 0.8
-            }
-
-        # 6. Publish the chat request with past context to Redis for FastAPI service
-        channel = f"ai:chat:request:{user_id_str}"
-        payload = {
-            "user_id": user_id_str,
-            "persona_id": persona_id,
-            "user_text": user_text,
-            
-            # Persona fields
-            "agent_name": persona.get("agent_name"),
-            "agent_birth_year": persona.get("agent_birth_year"),
-            "personality_type": persona.get("personality_type"),
-            "personality_desc": persona.get("personality_desc"),
-            "avatar_emoji": persona.get("avatar_emoji"),
-            "context_setting": persona.get("context_setting"),
-            "learning_language": persona.get("learning_language"),
-            "user_level": persona.get("user_level"),
-            "user_name": persona.get("user_name"),
-            "user_gender": persona.get("user_gender"),
-            "user_birth_year": persona.get("user_birth_year"),
-            "user_honorific": persona.get("user_honorific"),
-            "agent_self_ref": persona.get("agent_self_ref"),
-            
-            # Multipliers
-            "joy_sensitivity": persona.get("joy_sensitivity"),
-            "joy_decay_rate": persona.get("joy_decay_rate"),
-            "sad_sensitivity": persona.get("sad_sensitivity"),
-            "sad_decay_rate": persona.get("sad_decay_rate"),
-            
-            # Current emotion state
-            "joy_current": emotion.get("joy", 0.5),
-            "sad_current": emotion.get("sad", 0.1),
-            
-            "past_context": past_context,
-            
-            # Coin configuration for refund fallback
-            "coin_group_id": coin_group_id,
-            "coin_lang": coin_lang,
-            "coin_cost": coin_cost,
-        }
-        
-        redis_client.publish(channel, json.dumps(payload, ensure_ascii=False))
-        logger.info(f"Dispatched chat request for user {user_id_str} (persona {persona_id}) with RAG: bool({bool(past_context)}), lang: {payload['learning_language']}, context: {payload['context_setting']}, AI: {payload['agent_name']} ({payload['personality_type']})")
         return True
     except Exception as e:
-        logger.error(f"Failed to dispatch chat request: {e}", exc_info=True)
-        # Fallback refund
+        logger.error(f"Failed to execute AI chat turn: {e}", exc_info=True)
         if coin_group_id and coin_lang and coin_cost > 0:
             try:
                 from apps.gamification.coin_service import CoinService
                 from django.contrib.auth import get_user_model
-                User = get_user_model()
-                user = User.objects.get(id=user_id)
+                user = get_user_model().objects.get(id=user_id)
                 CoinService.refund_coins(
                     user, coin_lang, coin_cost,
                     reference_id=coin_group_id,
-                    note='Refund: dispatch_chat_request failed'
+                    note='Refund: run_ai_chat_turn failed'
                 )
-                logger.info(f"Refunded {coin_cost} coins for failed chat dispatch (group={coin_group_id})")
+                logger.info(f"Refunded {coin_cost} coins for failed chat turn (group={coin_group_id})")
             except Exception as refund_err:
-                logger.error(f"CRITICAL: Failed to refund coins after chat dispatch error: {refund_err}", exc_info=True)
+                logger.error(f"CRITICAL: Failed to refund coins after chat error: {refund_err}", exc_info=True)
         return False
+    finally:
+        close_old_connections()
 
 
 
-@shared_task(bind=True, max_retries=2, default_retry_delay=30, queue='queue_chat')
+@shared_task(bind=True, max_retries=2, default_retry_delay=30, queue='queue_ai')
 def async_summarize_and_embed(self, user_id: str, messages: list, persona_id: str = None) -> bool:
     """
     Asynchronous Celery pipeline to:
@@ -231,7 +164,7 @@ def async_summarize_and_embed(self, user_id: str, messages: list, persona_id: st
     from django.conf import settings as django_settings
     from django.contrib.auth import get_user_model
     from .models import ChatSummary, ChatPersona
-    from google import genai
+    from apps.core_shared.ai_client import get_genai_client
 
     logger.info(f"Starting async_summarize_and_embed for user {user_id} (persona {persona_id}) with {len(messages)} messages")
     
@@ -253,8 +186,8 @@ def async_summarize_and_embed(self, user_id: str, messages: list, persona_id: st
         else:
             persona_obj = None
 
-        # Initialize Gemini Client via Vertex AI
-        client = genai.Client(vertexai=True, location="global")
+        # Reuse shared Vertex AI Gemini Client singleton
+        client = get_genai_client()
 
         # 1. Summarization prompt
         conv_lines = []
@@ -327,7 +260,7 @@ def _retrieve_rag_context(user_id: str, query_text: str, persona_id: str = None)
     from django.conf import settings as django_settings
     from .models import ChatSummary
     from pgvector.django import CosineDistance
-    from google import genai
+    from apps.core_shared.ai_client import get_genai_client
 
     if not query_text.strip():
         return ""
@@ -335,7 +268,7 @@ def _retrieve_rag_context(user_id: str, query_text: str, persona_id: str = None)
     logger.info(f"Retrieving RAG context for user {user_id} (persona {persona_id})")
     
     # 1. Create embedding for the query
-    client = genai.Client(vertexai=True, location="global")
+    client = get_genai_client()
     embed_resp = client.models.embed_content(
         model=django_settings.GEMINI_EMBEDDING_MODEL,
         contents=query_text,
@@ -365,13 +298,13 @@ def _retrieve_rag_context(user_id: str, query_text: str, persona_id: str = None)
     )
 
 
-@shared_task(queue='queue_chat')
+@shared_task(queue='queue_default')
 def generate_persona_avatar_task(persona_id: str) -> str:
     """
-    Celery task to generate avatar for an AI Tutor using the standalone image_service.
+    Celery task to generate avatar for an AI Tutor using the in-process image service.
     """
-    import requests
     from .models import ChatPersona
+    from apps.media.services.image_service import generate_image
     from core_project.ws_utils import ws_notify
 
     try:
@@ -439,48 +372,37 @@ def generate_persona_avatar_task(persona_id: str) -> str:
             f"Modern casual clothing, clean study cafe or campus background, soft natural lighting, vibrant colors."
         )
 
-    # Standalone image-service URL inside the docker network
-    IMAGE_SERVICE_URL = "http://image-service:8003/api/v1/image/generate"
-
     try:
-        logger.info(f"Sending avatar request for persona {persona_id} with prompt: {prompt}")
-        res = requests.post(
-            IMAGE_SERVICE_URL,
-            json={
-                "word_id": f"persona_{persona_id}",
-                "lang": persona_obj.learning_language,
-                "prompt": prompt
-            },
-            timeout=30
+        logger.info(f"Generating avatar for persona {persona_id} with prompt: {prompt}")
+        image_url = generate_image(
+            word_id=f"persona_{persona_id}",
+            lang=persona_obj.learning_language,
+            prompt=prompt,
         )
-        if res.status_code == 200:
-            data = res.json()
-            image_url = data.get("image_url")
-            if image_url:
-                persona_obj.avatar_url = image_url
-                persona_obj.save(update_fields=["avatar_url"])
-                logger.info(f"Successfully generated and updated avatar_url for persona {persona_id}: {image_url}")
+        if image_url:
+            persona_obj.avatar_url = image_url
+            persona_obj.save(update_fields=["avatar_url"])
+            logger.info(f"Successfully generated and updated avatar_url for persona {persona_id}: {image_url}")
 
-                # Notify client via WebSocket
-                ws_notify(
-                    user_id=persona_obj.user_id,
-                    event_type="tutor_avatar_complete",
-                    title="Đã tạo xong avatar gia sư",
-                    payload={
-                        "persona_id": persona_id,
-                        "avatar_url": image_url,
-                    },
-                    persist=False,
-                )
-                return image_url
-        logger.error(f"Image service returned error {res.status_code}: {res.text}")
+            # Notify client via WebSocket
+            ws_notify(
+                user_id=persona_obj.user_id,
+                event_type="tutor_avatar_complete",
+                title="Đã tạo xong avatar gia sư",
+                payload={
+                    "persona_id": persona_id,
+                    "avatar_url": image_url,
+                },
+                persist=False,
+            )
+            return image_url
     except Exception as e:
-        logger.error(f"Failed to call image service for persona {persona_id}: {e}", exc_info=True)
+        logger.error(f"Failed to generate avatar for persona {persona_id}: {e}", exc_info=True)
 
     return ""
 
 
-@shared_task(queue='queue_chat')
+@shared_task(queue='queue_default')
 def refund_chat_coins(user_id: str, coin_lang: str, coin_cost: int, coin_group_id: str, note: str = "Refund"):
     """
     Celery task to refund coins/linh thach to the user when AI processing fails.

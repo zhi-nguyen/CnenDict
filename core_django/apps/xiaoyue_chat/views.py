@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
 from core_project.ws_utils import get_redis_client
-from .tasks import dispatch_chat_request
+from .tasks import run_ai_chat_turn
 from .persona_generator import generate_random_persona
 from .models import ChatPersona, ChatMessage, ChatSummary
 
@@ -159,14 +159,13 @@ class XiaoyueChatSendView(APIView):
             emotion = {"joy": persona_obj.joy_current, "sad": persona_obj.sad_current}
 
         try:
-            # Dispatch to Celery task with tier routing, passing persona_id and coin details
-            dispatch_chat_request.apply_async(
+            # Run AI chat turn in-process on queue_ai
+            run_ai_chat_turn.apply_async(
                 args=[
                     str(user.id),
                     user_text,
                 ],
                 kwargs={
-                    "user_tier": user_tier,
                     "persona": persona,
                     "emotion": emotion,
                     "persona_id": str(persona_obj.id),
@@ -337,6 +336,11 @@ class XiaoyueChatPersonaView(APIView):
         birth_year = request.data.get("birth_year")
         context_setting = request.data.get("context_setting")
         learning_language = request.data.get("learning_language", "zh")
+        if learning_language != "zh":
+            return Response(
+                {"error": "Hiện chỉ hỗ trợ gia sư tiếng Trung (learning_language='zh')."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         user_level = request.data.get("user_level", "Beginner")
         relation_choice = request.data.get("relation_choice")
         
@@ -359,7 +363,7 @@ class XiaoyueChatPersonaView(APIView):
                 note=f'Tạo gia sư ({learning_language})'
             )
         except InsufficientCoinsError:
-            lang_name = "Linh Thạch" if learning_language == "zh" else "Coin"
+            lang_name = "Linh Thạch"
             return Response(
                 {"detail": f"Không đủ {lang_name} để tạo gia sư. Hãy học thêm flashcard!"},
                 status=status.HTTP_403_FORBIDDEN

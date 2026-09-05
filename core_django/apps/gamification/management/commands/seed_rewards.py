@@ -312,14 +312,6 @@ class Command(BaseCommand):
             {'lang': 'zh', 'level': 50, 'item_name': 'Danh hiệu: Trung Cấp (ZH)'},
             {'lang': 'zh', 'level': 100, 'item_name': 'Khung Avatar: Cao Cấp (ZH)'},
             {'lang': 'zh', 'level': 100, 'item_name': 'Danh hiệu: Cao Cấp (ZH)'},
-
-            # --- English (EN) Rules ---
-            {'lang': 'en', 'level': 10, 'item_name': 'Khung Avatar: Sơ Cấp (EN)'},
-            {'lang': 'en', 'level': 10, 'item_name': 'Danh hiệu: Sơ Cấp (EN)'},
-            {'lang': 'en', 'level': 50, 'item_name': 'Khung Avatar: Trung Cấp (EN)'},
-            {'lang': 'en', 'level': 50, 'item_name': 'Danh hiệu: Trung Cấp (EN)'},
-            {'lang': 'en', 'level': 100, 'item_name': 'Khung Avatar: Cao Cấp (EN)'},
-            {'lang': 'en', 'level': 100, 'item_name': 'Danh hiệu: Cao Cấp (EN)'},
         ]
 
         for rule in rules_data:

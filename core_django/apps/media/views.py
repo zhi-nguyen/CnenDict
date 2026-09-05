@@ -45,6 +45,47 @@ class GetWordImageView(APIView):
 
 
 
+from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from core_project.authentication import CookieJWTAuthentication
+from .services.image_service import (
+    MAX_COMMUNITY_IMAGE_BYTES,
+    process_and_upload_community_image,
+)
+
+
+class CommunityImageUploadView(APIView):
+    """
+    POST /api/v1/media/image/community/upload/
+    Backward-compatible target for Nginx /api/image/community/upload.
+    Supports both Cookie JWT and Bearer JWT during frontend transition.
+    """
+    permission_classes = [IsAuthenticated]
+    authentication_classes = [CookieJWTAuthentication, JWTAuthentication]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        upload_file = request.FILES.get('file')
+        if not upload_file:
+            return Response({"detail": "Thiếu tệp ảnh tải lên."}, status=400)
+
+        if upload_file.size and upload_file.size > MAX_COMMUNITY_IMAGE_BYTES:
+            return Response({"detail": "Kích thước tệp vượt quá 5MB"}, status=400)
+
+        try:
+            result = process_and_upload_community_image(
+                file_bytes=upload_file.read(),
+                content_type=upload_file.content_type or "",
+                user_id=str(request.user.id),
+            )
+            return Response(result, status=200)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        except Exception as exc:
+            logger.error(f"Community image upload failed: {exc}", exc_info=True)
+            return Response({"detail": "Tải ảnh lên thất bại."}, status=500)
+
+
 class ReportInvalidImageView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_classes = []
@@ -65,10 +106,8 @@ class ReportInvalidImageView(APIView):
 
         # Đẩy tác vụ xử lý bất đồng bộ vào Celery để xóa file cũ và gọi API tái tạo ảnh mới
         user_id = str(request.user.id)
-        user_tier = getattr(request.user.subscription, 'tier', 'Free') if hasattr(request.user, 'subscription') else 'Free'
         trigger_image_regeneration_task.apply_async(
             args=[str(word_id), lang, user_id],
-            kwargs={'user_tier': user_tier}
         )
         
         return Response({"detail": "Hình ảnh đang được hệ thống xử lý tái tạo bất đồng bộ."}, status=202)

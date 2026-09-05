@@ -5,10 +5,14 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE 1
 ENV PYTHONUNBUFFERED 1
 
-# System dependencies for PostgreSQL client + audio processing
+# System dependencies for PostgreSQL client, audio processing, and PDF CJK/VN fonts
 RUN apt-get update && apt-get install -y \
     libpq-dev \
     ffmpeg \
+    fonts-wqy-zenhei \
+    fonts-arphic-gkai00mp \
+    fonts-dejavu-core \
+    fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.lock requirements.txt ./

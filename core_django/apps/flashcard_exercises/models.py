@@ -18,7 +18,7 @@ class FlashcardExercise(models.Model):
     lang = models.CharField(
         max_length=10, 
         default='zh', 
-        choices=[('zh', 'Chinese'), ('en', 'English')],
+        choices=[('zh', 'Chinese')],
         verbose_name='Ngôn ngữ'
     )
     exercise_type = models.CharField(max_length=20, choices=EXERCISE_TYPES, verbose_name='Loại bài tập')

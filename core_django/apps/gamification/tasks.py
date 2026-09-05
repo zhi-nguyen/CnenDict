@@ -134,14 +134,13 @@ def refill_individual_wallet_task(self, user_id: str, tier: str):
         return
     
     try:
-        for lang in ['zh', 'en']:
-            CoinService.apply_weekly_refill_for_wallet(user, lang, tier)
+        CoinService.apply_weekly_refill_for_wallet(user, 'zh', tier)
     except Exception as e:
         logger.error(f"Failed refill for user {user_id} (tier={tier}): {e}", exc_info=True)
         raise self.retry(exc=e)
 
 
-@shared_task(bind=True, max_retries=2, default_retry_delay=10, queue='queue_chat')
+@shared_task(bind=True, max_retries=2, default_retry_delay=10, queue='queue_default')
 def process_chat_exp(self, payload: dict) -> dict:
     """
     Celery task xử lý EXP từ chat AI.

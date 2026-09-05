@@ -8,7 +8,6 @@ gunicorn
 psycopg2-binary
 pgvector
 dj-database-url
-pyspellchecker
 google-generativeai 
 google-cloud-aiplatform 
 djangorestframework-simplejwt 
@@ -18,3 +17,9 @@ jieba
 google-genai
 google-cloud-storage
 firebase-admin
+reportlab>=4.0.0
+httpx>=0.24.0
+svg.path>=7.0
+edge-tts
+json-repair>=0.30
+azure-cognitiveservices-speech>=1.40.0

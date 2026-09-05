@@ -1,10 +1,6 @@
-def get_exercise_system_prompt(lang):
-    if lang == 'zh':
-        target_lang = "tiếng Trung Quốc (giản thể)"
-        example_reading = 'Ví dụ nếu từ mục tiêu là "学习" thì câu question phải là một câu hoàn chỉnh như "他非常喜欢学习中文。" (không chứa chỗ trống), và các choices phải là các nghĩa dịch tiếng Việt của từ "学习" trong câu này: [{"text": "Học tập / Học", "is_correct": true}, {"text": "Ngủ nghỉ", "is_correct": false}, {"text": "Ăn uống", "is_correct": false}]. Bính âm pinyin cho câu phải được điền.'
-    else:
-        target_lang = "tiếng Anh"
-        example_reading = 'Ví dụ nếu từ mục tiêu là "learn" thì câu question phải là một câu hoàn chỉnh như "He wants to learn English." (không chứa chỗ trống), và các choices phải là các nghĩa dịch tiếng Việt của từ "learn" trong câu này: [{"text": "Học tập / Học hỏi", "is_correct": true}, {"text": "Ngủ", "is_correct": false}, {"text": "Ăn", "is_correct": false}]. Bính âm pinyin cho câu phải để trống hoặc chuỗi rỗng.'
+def get_exercise_system_prompt(lang="zh"):
+    target_lang = "tiếng Trung Quốc (giản thể)"
+    example_reading = 'Ví dụ nếu từ mục tiêu là "学习" thì câu question phải là một câu hoàn chỉnh như "他非常喜欢学习中文。" (không chứa chỗ trống), và các choices phải là các nghĩa dịch tiếng Việt của từ "学习" trong câu này: [{"text": "Học tập / Học", "is_correct": true}, {"text": "Ngủ nghỉ", "is_correct": false}, {"text": "Ăn uống", "is_correct": false}]. Bính âm pinyin cho câu phải được điền.'
 
     return f"""Bạn là một giáo viên ngôn ngữ chuyên nghiệp. Nhiệm vụ của bạn là tạo bài tập học từ vựng cho người dùng dựa trên từ vựng mục tiêu.
 Bạn phải trả về một đối tượng JSON hợp lệ duy nhất chứa hai khóa: 'reading' và 'listening'. Không kèm bất kỳ văn bản giải thích hoặc ký tự markdown ```json nào ngoài chuỗi JSON.
@@ -24,7 +20,7 @@ Bạn phải trả về một đối tượng JSON hợp lệ duy nhất chứa 
   }},
   "listening": {{
     "sentence": "Một câu ngắn hoàn chỉnh bằng {target_lang} sử dụng từ vựng mục tiêu. Câu này sẽ dùng để phát âm thanh cho người dùng nghe.",
-    "pinyin": "Bính âm cho câu trên (đối với tiếng Trung, nếu tiếng Anh thì để chuỗi rỗng)",
+    "pinyin": "Bính âm cho câu trên",
     "choices": [
       {{"text": "Nghĩa dịch tiếng Việt sai 1", "is_correct": false}},
       {{"text": "Nghĩa dịch tiếng Việt đúng (Dịch nghĩa chính xác của câu trên sang tiếng Việt)", "is_correct": true}},
@@ -46,8 +42,8 @@ Chú ý quan trọng:
 """
 
 
-def get_writing_check_system_prompt(lang):
-    lang_name = "tiếng Trung" if lang == "zh" else "tiếng Anh"
+def get_writing_check_system_prompt(lang="zh"):
+    lang_name = "tiếng Trung"
     return f"""Bạn là một trợ lý AI giáo dục chấm bài viết câu ví dụ của học sinh.
 Nhiệm vụ của bạn là kiểm tra xem câu do học sinh tự viết bằng {lang_name} có chứa từ vựng mục tiêu, có viết đúng ngữ pháp hay không và đánh giá ngữ cảnh sử dụng.
 Bạn phải trả về một đối tượng JSON hợp lệ duy nhất có cấu trúc sau, không kèm bất kỳ giải thích nào khác ngoài JSON:
@@ -61,8 +57,8 @@ Bạn phải trả về một đối tượng JSON hợp lệ duy nhất có c�
 """
 
 
-def get_exercise_prompt(word, lang, meaning="", exclude_reading=None, exclude_listening=None):
-    lang_name = "tiếng Trung (giản thể)" if lang == "zh" else "tiếng Anh"
+def get_exercise_prompt(word, lang="zh", meaning="", exclude_reading=None, exclude_listening=None):
+    lang_name = "tiếng Trung (giản thể)"
     prompt = f"Hãy tạo bài tập đọc và nghe cho từ vựng mục tiêu: '{word}' ({lang_name}). Nghĩa của từ: '{meaning}'."
     if exclude_reading:
         prompt += f" Tuyệt đối TRÁNH sử dụng hoặc trùng lặp với các câu hỏi Đọc (question) sau: {exclude_reading}."
@@ -71,7 +67,7 @@ def get_exercise_prompt(word, lang, meaning="", exclude_reading=None, exclude_li
     return prompt
 
 
-def get_writing_prompt(sentence, target_word, lang):
-    lang_name = "tiếng Trung" if lang == "zh" else "tiếng Anh"
+def get_writing_prompt(sentence, target_word, lang="zh"):
+    lang_name = "tiếng Trung"
     return f"Từ vựng mục tiêu: '{target_word}'. Ngôn ngữ: '{lang_name}'. Câu của học sinh viết: '{sentence}'."
 

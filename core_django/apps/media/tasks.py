@@ -1,23 +1,19 @@
 import logging
-import requests
 from django.core.cache import cache
 from celery import shared_task
 from apps.dictionary_zh.models import ZhWord
-from apps.dictionary_en.models import EnWord
 from core_project.ws_utils import ws_notify
+from .services.image_service import delete_image
 
 logger = logging.getLogger(__name__)
 
-IMAGE_SERVICE_URL = "http://image-service:8003/api/v1/image/generate"
-IMAGE_DELETE_URL = "http://image-service:8003/api/v1/image/delete"
 
-def get_word_by_id(word_id, lang):
+def get_word_by_id(word_id, lang='zh'):
+    if lang != 'zh':
+        return None
     try:
-        if lang == 'zh':
-            return ZhWord.objects.get(pk=word_id)
-        else:
-            return EnWord.objects.get(pk=word_id)
-    except (ZhWord.DoesNotExist, EnWord.DoesNotExist):
+        return ZhWord.objects.get(pk=word_id)
+    except ZhWord.DoesNotExist:
         return None
 
 
@@ -82,13 +78,10 @@ def trigger_image_regeneration_task(word_id, lang, user_id, **kwargs):
     if not word:
         return
 
-    # Delete existing GCS file via image-service
+    # Delete existing GCS file via in-process image service
     try:
-        res = requests.delete(IMAGE_DELETE_URL, json={
-            "word_id": str(word_id),
-            "lang": lang
-        }, timeout=10)
-        logger.info(f"Deleted old image from GCS: {res.status_code}")
+        deleted = delete_image(word_id=str(word_id), lang=lang)
+        logger.info(f"Deleted old image from GCS: deleted={deleted}")
     except Exception as e:
         logger.error(f"Failed to delete GCS image: {e}")
 

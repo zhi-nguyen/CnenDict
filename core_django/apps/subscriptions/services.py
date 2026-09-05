@@ -296,10 +296,9 @@ class SePayPaymentService:
         # Đồng bộ instance trong memory
         user.subscription = locked_sub
 
-        # Cấp refill coin tương ứng tier mới cho cả 2 ví
+        # Cấp refill Linh Thạch tương ứng tier mới
         from apps.gamification.coin_service import CoinService
-        for lang in ['zh', 'en']:
-            CoinService.apply_weekly_refill_for_wallet(user, lang, target_tier)
+        CoinService.apply_weekly_refill_for_wallet(user, 'zh', target_tier)
 
     @staticmethod
     def _generate_order_code() -> str:
@@ -428,10 +427,9 @@ class SubscriptionManager:
 
         user.subscription = locked_sub
 
-        # Cấp refill coin tương ứng tier mới
+        # Cấp refill Linh Thạch tương ứng tier mới
         from apps.gamification.coin_service import CoinService
-        for lang in ['zh', 'en']:
-            CoinService.apply_weekly_refill_for_wallet(user, lang, target_tier)
+        CoinService.apply_weekly_refill_for_wallet(user, 'zh', target_tier)
 
         return {
             'status': 'upgraded',

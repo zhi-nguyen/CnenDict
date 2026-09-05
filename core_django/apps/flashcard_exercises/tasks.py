@@ -62,30 +62,26 @@ def clean_json_string(raw_text):
 
 
 def call_tts_service(text, lang):
-    """Gọi internal tts-service và lưu vào Django Storage."""
-    voice = 'zh-CN-XiaoxiaoNeural' if lang == 'zh' else 'en-US-AriaNeural'
-    try:
-        tts_internal_url = f"http://tts-service:8002/api/v1/tts?text={requests.utils.quote(text)}&lang={lang}&voice={voice}"
-        logger.info(f"Calling internal TTS service: {tts_internal_url}")
-        response = requests.get(tts_internal_url, timeout=15)
-        response.raise_for_status()
+    """Sinh audio TTS in-process qua module dùng chung và lưu vào Django Storage."""
+    from apps.media.services.tts_service import resolve_voice, synthesize_tts_bytes
 
-        # Save to default storage
+    voice = resolve_voice(lang=lang)
+    try:
         text_hash = hashlib.md5(f"{text}:{voice}".encode('utf-8')).hexdigest()
         filename = f"flashcard_audio/{text_hash}.mp3"
 
-        # Check if file already exists in storage
         if default_storage.exists(filename):
             return default_storage.url(filename)
 
-        saved_path = default_storage.save(filename, ContentFile(response.content))
+        audio_bytes = synthesize_tts_bytes(text=text, lang=lang, voice=voice)
+        saved_path = default_storage.save(filename, ContentFile(audio_bytes))
         return default_storage.url(saved_path)
     except Exception as e:
         logger.error(f"Failed to generate TTS audio: {e}")
         return ""
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=10)
+@shared_task(bind=True, max_retries=3, default_retry_delay=10, queue='queue_ai')
 def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
     logger.info(f"Starting exercise generation task for: {word} ({lang})")
     
@@ -250,7 +246,7 @@ def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
         raise e
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=10)
+@shared_task(bind=True, max_retries=3, default_retry_delay=10, queue='queue_ai')
 def check_writing_task(self, sentence, target_word, lang, user_id=None, cost=0, writing_task_id=None, **kwargs):
     logger.info(f"Starting writing grammar check task for word: {target_word}, task_id: {writing_task_id}")
     
@@ -331,7 +327,7 @@ def check_writing_task(self, sentence, target_word, lang, user_id=None, cost=0, 
         raise e
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=10)
+@shared_task(bind=True, max_retries=3, default_retry_delay=10, queue='queue_ai')
 def check_general_writing_task(self, sentence, lang, user_id=None, cost=0, writing_task_id=None, **kwargs):
     logger.info(f"Starting general writing check task for user: {user_id}, task_id: {writing_task_id}")
     
@@ -340,7 +336,7 @@ def check_general_writing_task(self, sentence, lang, user_id=None, cost=0, writi
         from google.genai import errors
 
         client = get_genai_client()
-        lang_name = "tiếng Trung" if lang == "zh" else "tiếng Anh"
+        lang_name = "tiếng Trung"
         system_instruction = f"""Bạn là một trợ lý AI giáo dục chấm bài viết của học sinh bằng {lang_name}.
 Nhiệm vụ của bạn là kiểm tra xem đoạn văn/câu do học sinh tự viết có viết đúng ngữ pháp hay không, đánh giá từ vựng, ngữ pháp và sự mạch lạc.
 Bạn phải trả về một đối tượng JSON hợp lệ duy nhất có cấu trúc sau, không kèm bất kỳ giải thích nào khác ngoài JSON:

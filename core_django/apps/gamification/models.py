@@ -57,7 +57,7 @@ class CoinWallet(models.Model):
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='coin_wallets')
-    lang = models.CharField(max_length=10, choices=[('zh', 'Linh Thạch'), ('en', 'Coin')])
+    lang = models.CharField(max_length=10, choices=[('zh', 'Linh Thạch')], default='zh')
     paid_balance = models.IntegerField(default=0, help_text="Coin refill/mua — trừ trước")
     free_balance = models.IntegerField(default=0, help_text="Coin kiếm từ học — trừ sau")
     shop_balance = models.PositiveIntegerField(default=0, help_text="Hạn ngạch cửa hàng (Thần thạch/Đá quý) — chỉ dùng mua shop")
@@ -132,15 +132,12 @@ class CoinConfig(models.Model):
     )
     weekly_refill_cap = models.IntegerField(default=0, help_text="Mức hồi paid_balance tối đa mỗi tuần")
     initial_coins_zh = models.IntegerField(default=0, help_text="Linh Thạch khởi tạo (paid) cho user mới")
-    initial_coins_en = models.IntegerField(default=0, help_text="Coin EN khởi tạo (paid) cho user mới")
     words_per_coin = models.IntegerField(default=5, help_text="Số từ thuộc = 1 coin (free)")
     daily_free_earn_limit = models.IntegerField(default=50, help_text="Giới hạn số coin free tối đa có thể kiếm mỗi ngày (0 = không giới hạn)")
     chat_create_cost = models.IntegerField(default=5, help_text="Chi phí tạo AI Persona")
     chat_message_cost = models.IntegerField(default=1, help_text="Chi phí gửi tin nhắn AI")
     writing_base_cost_zh = models.IntegerField(default=1, help_text="Chi phí Linh Thạch nền cho Luyện Viết tiếng Trung")
     writing_increment_cost_zh = models.IntegerField(default=1, help_text="Chi phí Linh Thạch tăng thêm cho mỗi 50 chữ tiếp theo")
-    writing_base_cost_en = models.IntegerField(default=1, help_text="Chi phí Coin nền cho Luyện Viết tiếng Anh")
-    writing_increment_cost_en = models.IntegerField(default=1, help_text="Chi phí Coin tăng thêm cho mỗi 50 từ tiếp theo")
     pdf_normal_export_cost = models.IntegerField(default=2, help_text="Chi phí Linh Thạch cho xuất PDF thường khi quá hạn")
     pdf_stroke_export_cost = models.IntegerField(default=3, help_text="Chi phí Linh Thạch cho xuất PDF phân rã nét khi quá hạn")
 
@@ -191,7 +188,7 @@ class CoinPurchaseOrder(models.Model):
     ]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='coin_purchase_orders')
-    lang = models.CharField(max_length=10, choices=[('zh', 'Linh Thạch'), ('en', 'Coin')])
+    lang = models.CharField(max_length=10, choices=[('zh', 'Linh Thạch')], default='zh')
     coin_amount = models.IntegerField(help_text="Số coin sẽ nhận")
     price = models.DecimalField(max_digits=12, decimal_places=0, help_text="Số tiền VNĐ")
     order_code = models.CharField(max_length=50, unique=True, db_index=True)
@@ -218,7 +215,7 @@ class UserLanguageLevel(models.Model):
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='language_levels')
-    lang = models.CharField(max_length=10, choices=[('zh', 'Tiếng Trung'), ('en', 'Tiếng Anh')])
+    lang = models.CharField(max_length=10, choices=[('zh', 'Tiếng Trung')], default='zh')
     level = models.IntegerField(default=1)
     current_exp = models.IntegerField(default=0, help_text="EXP tích lũy trong level hiện tại")
     total_exp = models.IntegerField(default=0, help_text="Tổng EXP tích lũy từ đầu (không bao giờ giảm)")
@@ -323,7 +320,7 @@ class RewardRule(models.Model):
     Admin tạo rule: "Khi đạt LV 5 ngôn ngữ zh → nhận RewardItem X".
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    lang = models.CharField(max_length=10, choices=[('zh', 'Tiếng Trung'), ('en', 'Tiếng Anh'), ('all', 'Tất cả')])
+    lang = models.CharField(max_length=10, choices=[('zh', 'Tiếng Trung'), ('all', 'Tất cả')], default='zh')
     required_level = models.IntegerField(help_text="Level cần đạt để nhận phần thưởng")
     reward_item = models.ForeignKey(RewardItem, on_delete=models.CASCADE, related_name='rules')
     quantity = models.IntegerField(default=1, help_text="Số lượng vật phẩm thưởng")
@@ -411,7 +408,7 @@ class QuestDefinition(models.Model):
     icon = models.CharField(max_length=100, blank=True, default='task_alt', help_text="Material symbol icon name")
     quest_type = models.CharField(max_length=20, choices=QUEST_TYPES)
     lang = models.CharField(max_length=10, choices=[
-        ('zh', 'Tiếng Trung'), ('en', 'Tiếng Anh'), ('all', 'Tất cả')
+        ('zh', 'Tiếng Trung'), ('all', 'Tất cả')
     ], default='all')
 
     # Trigger & Target

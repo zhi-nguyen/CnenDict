@@ -14,8 +14,6 @@ from apps.subscriptions.permissions import IsPremiumUser
 from rest_framework.pagination import PageNumberPagination
 from apps.dictionary_zh.models import ZhWord
 from apps.dictionary_zh.serializers import ZhWordSerializer
-from apps.dictionary_en.models import EnWord
-from apps.dictionary_en.serializers import EnWordSerializer
 import datetime
 from django.utils import timezone
 from django.core.cache import cache
@@ -43,7 +41,12 @@ class NotebookListCreateView(APIView):
 
     def get(self, request):
         lang = request.query_params.get('lang', 'zh')
-        notebooks = Notebook.objects.filter(user=request.user, lang=lang).annotate(
+        if lang != 'zh':
+            return Response(
+                {"detail": "Chỉ hỗ trợ sổ tay tiếng Trung (lang='zh')."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        notebooks = Notebook.objects.filter(user=request.user, lang='zh').annotate(
             word_count_annotated=Count('words'),
         ).order_by('-updated_at')
         serializer = NotebookListSerializer(notebooks, many=True)
@@ -53,6 +56,11 @@ class NotebookListCreateView(APIView):
         data = request.data.copy()
         if 'lang' not in data:
             data['lang'] = request.query_params.get('lang', 'zh')
+        if data['lang'] != 'zh':
+            return Response(
+                {"detail": "Chỉ hỗ trợ tạo sổ tay tiếng Trung (lang='zh')."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         serializer = NotebookCreateSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         notebook = serializer.save(user=request.user)
@@ -144,15 +152,10 @@ class WordListCreateView(APIView):
         # Check language mismatch
         vocab = request.data.get('vocabulary', '').strip()
         has_chinese = any('\u4e00' <= char <= '\u9fff' for char in vocab)
-        
-        if notebook.lang == 'en' and has_chinese:
+
+        if not has_chinese and vocab:
             return Response(
-                {"detail": "Không thể thêm từ tiếng Trung vào sổ tay tiếng Anh."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        elif notebook.lang == 'zh' and not has_chinese and vocab:
-            return Response(
-                {"detail": "Không thể thêm từ tiếng Anh vào sổ tay tiếng Trung."},
+                {"detail": "Không thể thêm từ không phải tiếng Trung vào sổ tay tiếng Trung."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -460,9 +463,6 @@ class NotebookExportPDFView(APIView):
                 safe_options,
                 cache_key
             ],
-            kwargs={
-                'user_tier': tier,
-            }
         )
 
         # 6. Tính toán vị trí hàng đợi động và thời gian chờ dự kiến
@@ -652,46 +652,14 @@ class SystemNotebookListView(APIView):
             response['Cache-Control'] = 'public, max-age=86400, s-maxage=86400'
             return response
         
-        if lang == 'en':
-            # 1. Fetch CEFR counts
-            cefr_counts = dict(
-                EnWord.objects.values('cefr_level')
-                .annotate(count=Count('id'))
-                .values_list('cefr_level', 'count')
+        if lang != 'zh':
+            return Response(
+                {"detail": "Chỉ hỗ trợ sổ tay hệ thống tiếng Trung (lang='zh')."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-            
-            cefr_books = [
-                {"id": "cefr_a1", "name": "Từ vựng A1", "description": "Sổ tay từ vựng tiếng Anh cấp độ A1", "type": "hsk", "is_premium": False, "word_count": cefr_counts.get("A1", 0)},
-                {"id": "cefr_a2", "name": "Từ vựng A2", "description": "Sổ tay từ vựng tiếng Anh cấp độ A2", "type": "hsk", "is_premium": False, "word_count": cefr_counts.get("A2", 0)},
-                {"id": "cefr_b1", "name": "Từ vựng B1", "description": "Sổ tay từ vựng tiếng Anh cấp độ B1", "type": "hsk", "is_premium": False, "word_count": cefr_counts.get("B1", 0)},
-                {"id": "cefr_b2", "name": "Từ vựng B2", "description": "Sổ tay từ vựng tiếng Anh cấp độ B2", "type": "hsk", "is_premium": False, "word_count": cefr_counts.get("B2", 0)},
-                {"id": "cefr_c1", "name": "Từ vựng C1", "description": "Sổ tay từ vựng tiếng Anh cấp độ C1", "type": "hsk", "is_premium": False, "word_count": cefr_counts.get("C1", 0)},
-                {"id": "cefr_c2", "name": "Từ vựng C2", "description": "Sổ tay từ vựng tiếng Anh cấp độ C2", "type": "hsk", "is_premium": False, "word_count": cefr_counts.get("C2", 0)},
-            ]
-            
-            pos_books = [
-                {"id": "pos_noun", "name": "Danh từ (Noun)", "description": "Từ vựng phân loại theo Danh từ", "type": "pos", "is_premium": True},
-                {"id": "pos_verb", "name": "Động từ (Verb)", "description": "Từ vựng phân loại theo Động từ", "type": "pos", "is_premium": True},
-                {"id": "pos_adjective", "name": "Tính từ (Adjective)", "description": "Từ vựng phân loại theo Tính từ", "type": "pos", "is_premium": True},
-                {"id": "pos_adverb", "name": "Trạng từ (Adverb)", "description": "Từ vựng phân loại theo Trạng từ / Phó từ", "type": "pos", "is_premium": True},
-                {"id": "pos_preposition", "name": "Giới từ (Preposition)", "description": "Từ vựng phân loại theo Giới từ", "type": "pos", "is_premium": True},
-                {"id": "pos_pronoun", "name": "Đại từ (Pronoun)", "description": "Từ vựng phân loại theo Đại từ", "type": "pos", "is_premium": True},
-                {"id": "pos_conjunction", "name": "Liên từ (Conjunction)", "description": "Từ vựng phân loại theo Liên từ", "type": "pos", "is_premium": True},
-                {"id": "pos_interjection", "name": "Thán từ (Interjection)", "description": "Từ vựng phân loại theo Thán từ", "type": "pos", "is_premium": True},
-                {"id": "pos_determiner", "name": "Hạn định từ (Determiner)", "description": "Từ vựng phân loại theo Hạn định từ", "type": "pos", "is_premium": True},
-            ]
-            
-            # Count POS books
-            for book in pos_books:
-                pos_type = book["id"].replace("pos_", "")
-                book["word_count"] = EnWord.objects.filter(part_of_speech__contains=pos_type).count()
-                
-            res_data = {
-                "hsk": cefr_books,
-                "pos": pos_books,
-                "tag": []
-            }
-            
+
+        if False:
+            res_data = {}
         else:
             # 1. Fetch HSK counts
             hsk_counts = dict(
@@ -801,42 +769,31 @@ class SystemNotebookWordsView(generics.ListAPIView):
         return response
 
     def get_serializer_class(self):
-        key = self.kwargs.get('key', '')
-        lang = self.request.query_params.get('lang', 'zh')
-        if key.startswith('cefr_') or (key.startswith('pos_') and lang == 'en'):
-            return EnWordSerializer
         return ZhWordSerializer
 
     def get_permissions(self):
         key = self.kwargs.get('key', '')
-        if key.startswith('hsk_') or key.startswith('cefr_'):
+        if key.startswith('hsk_'):
             return [AllowAny()]
         return [IsPremiumUser()]
 
     def get_queryset(self):
         key = self.kwargs.get('key', '')
         lang = self.request.query_params.get('lang', 'zh')
-        
-        if key.startswith('cefr_') or (key.startswith('pos_') and lang == 'en'):
-            queryset = EnWord.objects.prefetch_related('examples').all()
-            if key.startswith('cefr_'):
-                cefr_level = key.replace('cefr_', '').upper()
-                return queryset.filter(cefr_level=cefr_level).order_by('word')
-            elif key.startswith('pos_'):
-                pos_type = key.replace('pos_', '')
-                return queryset.filter(part_of_speech__contains=pos_type).order_by('word')
-        else:
-            queryset = ZhWord.objects.prefetch_related('examples').all()
-            if key.startswith('hsk_'):
-                hsk_level = key.replace('hsk_', '')
-                return queryset.filter(hsk_level=hsk_level).order_by('popularity_rank', 'id')
-            elif key.startswith('pos_'):
-                pos_type = key.replace('pos_', '')
-                return queryset.filter(part_of_speech__contains=pos_type).order_by('popularity_rank', 'id')
-            elif key.startswith('tag_'):
-                tag_name = key.replace('tag_', '')
-                return queryset.filter(tags__contains=tag_name).order_by('popularity_rank', 'id')
-                
+        if lang != 'zh' or key.startswith('cefr_'):
+            raise Http404("Chỉ hỗ trợ sổ tay hệ thống tiếng Trung.")
+
+        queryset = ZhWord.objects.prefetch_related('examples').all()
+        if key.startswith('hsk_'):
+            hsk_level = key.replace('hsk_', '')
+            return queryset.filter(hsk_level=hsk_level).order_by('popularity_rank', 'id')
+        elif key.startswith('pos_'):
+            pos_type = key.replace('pos_', '')
+            return queryset.filter(part_of_speech__contains=pos_type).order_by('popularity_rank', 'id')
+        elif key.startswith('tag_'):
+            tag_name = key.replace('tag_', '')
+            return queryset.filter(tags__contains=tag_name).order_by('popularity_rank', 'id')
+
         raise Http404("Danh mục sổ tay hệ thống không tồn tại.")
 
 
@@ -855,8 +812,14 @@ class CloneSystemNotebookView(APIView):
         if not key:
             return Response({"detail": "system_notebook_key is required."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Enforce premium check for non-HSK / non-CEFR notebooks
-        if not key.startswith('hsk_') and not key.startswith('cefr_'):
+        if lang != 'zh' or key.startswith('cefr_'):
+            return Response(
+                {"detail": "Chỉ hỗ trợ sao chép sổ tay tiếng Trung (lang='zh')."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Enforce premium check for non-HSK notebooks
+        if not key.startswith('hsk_'):
             from apps.subscriptions.permissions import IsPremiumUser
             perm = IsPremiumUser()
             if not perm.has_permission(request, self):
@@ -865,39 +828,25 @@ class CloneSystemNotebookView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-        # Retrieve system words
-        if key.startswith('cefr_') or (key.startswith('pos_') and lang == 'en'):
-            queryset = EnWord.objects.all()
-            if key.startswith('cefr_'):
-                cefr_level = key.replace('cefr_', '').upper()
-                queryset = queryset.filter(cefr_level=cefr_level).order_by('word')
-            elif key.startswith('pos_'):
-                pos_type = key.replace('pos_', '')
-                queryset = queryset.filter(part_of_speech__contains=pos_type).order_by('word')
+        # Retrieve system words (Chinese only)
+        queryset = ZhWord.objects.all()
+        if key.startswith('hsk_'):
+            hsk_level = key.replace('hsk_', '')
+            queryset = queryset.filter(hsk_level=hsk_level).order_by('popularity_rank', 'id')
+        elif key.startswith('pos_'):
+            pos_type = key.replace('pos_', '')
+            queryset = queryset.filter(part_of_speech__contains=pos_type).order_by('popularity_rank', 'id')
+        elif key.startswith('tag_'):
+            tag_name = key.replace('tag_', '')
+            queryset = queryset.filter(tags__contains=tag_name).order_by('popularity_rank', 'id')
         else:
-            queryset = ZhWord.objects.all()
-            if key.startswith('hsk_'):
-                hsk_level = key.replace('hsk_', '')
-                queryset = queryset.filter(hsk_level=hsk_level).order_by('popularity_rank', 'id')
-            elif key.startswith('pos_'):
-                pos_type = key.replace('pos_', '')
-                queryset = queryset.filter(part_of_speech__contains=pos_type).order_by('popularity_rank', 'id')
-            elif key.startswith('tag_'):
-                tag_name = key.replace('tag_', '')
-                queryset = queryset.filter(tags__contains=tag_name).order_by('popularity_rank', 'id')
-            else:
-                raise Http404("Danh mục sổ tay hệ thống không tồn tại.")
+            raise Http404("Danh mục sổ tay hệ thống không tồn tại.")
 
         if not queryset.exists():
             return Response({"detail": "Sổ tay hệ thống trống hoặc không tìm thấy từ vựng."}, status=status.HTTP_400_BAD_REQUEST)
 
         # Resolve notebook name
-        if lang == 'en':
-            if key.startswith('cefr_'):
-                notebook_name = f"Từ vựng CEFR {key.replace('cefr_', '').upper()}"
-            else:
-                notebook_name = f"Từ loại {key.replace('pos_', '').capitalize()}"
-        else:
+        if True:
             if key.startswith('hsk_'):
                 notebook_name = f"Từ vựng HSK {key.replace('hsk_', '')}"
             elif key.startswith('pos_'):
