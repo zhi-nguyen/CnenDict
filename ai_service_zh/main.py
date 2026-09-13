@@ -14,7 +14,6 @@ logger = logging.getLogger(__name__)
 
 from inference_pipeline import ChinesePronunciationScorer
 
-# Global variable for the model to ensure single initialization
 scorer = None
 
 
@@ -38,7 +37,6 @@ async def lifespan(app: FastAPI):
     scorer = None
 
 
-# Initialize FastAPI application
 app = FastAPI(
     title="Chinese AI Pronunciation Service",
     description="Microservice for Chinese Mandarin pronunciation scoring using FunASR Paraformer-zh",
@@ -46,7 +44,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Configure CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -88,14 +85,13 @@ async def score_endpoint(
     target_text: str = Form(None),
 ):
     """
-    Dual-Routing Endpoint (mirrors ai_service_en API contract):
-    - Branch A: If target_text is provided → Read-Aloud scoring (character-level)
-    - Branch B: If target_text is omitted → Free Decoding ASR
+    Dual-routing scoring endpoint:
+    - If target_text is provided: Read-Aloud scoring (character-level)
+    - If target_text is omitted: Free Decoding ASR
     """
     if not audio_file.filename:
         raise HTTPException(status_code=400, detail="Audio file is required.")
 
-    # Save uploaded file to temp location
     temp_dir = tempfile.gettempdir()
     file_ext = os.path.splitext(audio_file.filename)[1] or ".wav"
     temp_file_path = os.path.join(temp_dir, f"audio_zh_{uuid.uuid4().hex}{file_ext}")
@@ -112,7 +108,6 @@ async def score_endpoint(
 
     background_tasks.add_task(cleanup_temp_file, temp_file_path)
 
-    # ── BRANCH A: Read Aloud ──
     if target_text and target_text.strip():
         print(f"🔄 [ZH] Read-Aloud mode. Target: '{target_text}'")
         try:
@@ -132,7 +127,6 @@ async def score_endpoint(
             print(f"❌ [ZH] Read-Aloud scoring failed:\n{err_msg}")
             raise HTTPException(status_code=500, detail=f"ML Error: {str(e)}")
 
-    # ── BRANCH B: Free Decoding ──
     else:
         print("🔄 [ZH] Free Decoding mode")
         try:
