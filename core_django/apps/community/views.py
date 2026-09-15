@@ -51,10 +51,6 @@ def _move_temp_to_permanent(temp_url: str, lang: str) -> str:
     return temp_url
 
 
-# ═══════════════════════════════════════════
-#  WORD COMMENT VIEWS
-# ═══════════════════════════════════════════
-
 class WordCommentView(views.APIView):
     """Lấy danh sách bình luận hoặc đăng bình luận trên từ vựng"""
     permission_classes = [IsAuthenticated]
@@ -132,10 +128,6 @@ class WordCommentVoteView(views.APIView):
         }, status=status.HTTP_200_OK)
 
 
-# ═══════════════════════════════════════════
-#  FORUM POST VIEWS
-# ═══════════════════════════════════════════
-
 class ForumPostListView(generics.ListCreateAPIView):
     """Feed bài viết cộng đồng (GET list) hoặc đăng bài mới (POST)"""
     serializer_class = ForumPostSerializer
@@ -155,7 +147,7 @@ class ForumPostListView(generics.ListCreateAPIView):
         return ForumPost.objects.filter(lang=lang, is_hidden=False)
 
     def post(self, request, *args, **kwargs):
-        # Tạm thời bảo trì tính năng đăng bài, không ảnh hưởng đến code gốc bên dưới
+        # Post creation temporarily paused for maintenance
         return Response(
             {"detail": "Tính năng đăng bài đang bảo trì. Vui lòng quay lại sau!"},
             status=status.HTTP_503_SERVICE_UNAVAILABLE
@@ -180,7 +172,6 @@ class ForumPostDetailView(generics.RetrieveDestroyAPIView):
 
     def get_object(self):
         obj = super().get_object()
-        # Chặn xem nếu bài viết bị ẩn bởi hệ thống (chỉ cho phép chủ bài xem bài viết bị ẩn)
         if obj.is_hidden and obj.author != self.request.user:
             raise status.exceptions.PermissionDenied("Bài viết này đã bị ẩn do vi phạm tiêu chuẩn cộng đồng.")
         return obj
@@ -204,7 +195,6 @@ class PostLikeView(views.APIView):
             return Response({"liked": False, "like_count": post.likes.count()}, status=status.HTTP_200_OK)
         else:
             PostLike.objects.create(user=request.user, post=post)
-            # Gửi notification cho chủ bài viết (nếu không tự like bài mình)
             if post.author != request.user:
                 from apps.notifications.models import Notification
                 Notification.objects.create(
@@ -232,10 +222,6 @@ class PostBookmarkView(views.APIView):
             return Response({"bookmarked": True}, status=status.HTTP_200_OK)
 
 
-# ═══════════════════════════════════════════
-#  POST COMMENT VIEWS
-# ═══════════════════════════════════════════
-
 class PostCommentView(views.APIView):
     """Xem danh sách comment hoặc tạo comment trên bài viết"""
     permission_classes = [IsAuthenticated]
@@ -256,7 +242,6 @@ class PostCommentView(views.APIView):
         serializer = PostCommentSerializer(data=request.data, context={'request': request})
         if serializer.is_valid():
             comment = serializer.save(user=request.user, post=post)
-            # Gửi notification cho chủ bài viết
             if post.author != request.user:
                 from apps.notifications.models import Notification
                 Notification.objects.create(
@@ -289,7 +274,6 @@ class PostCommentLikeView(views.APIView):
 
         if like_obj:
             like_obj.delete()
-            # Cập nhật denormalized counter
             comment.like_count = comment.likes.count()
             comment.save(update_fields=['like_count'])
             return Response({"liked": False, "like_count": comment.like_count}, status=status.HTTP_200_OK)
@@ -300,10 +284,6 @@ class PostCommentLikeView(views.APIView):
             return Response({"liked": True, "like_count": comment.like_count}, status=status.HTTP_200_OK)
 
 
-# ═══════════════════════════════════════════
-#  MODERATION & REPORT/APPEAL VIEWS
-# ═══════════════════════════════════════════
-
 class CommunityReportView(generics.CreateAPIView):
     """Gửi báo cáo vi phạm nội dung"""
     serializer_class = CommunityReportSerializer
@@ -313,10 +293,6 @@ class CommunityReportView(generics.CreateAPIView):
     def perform_create(self, serializer):
         serializer.save(reporter=self.request.user)
 
-
-# ═══════════════════════════════════════════
-#  MY COMMUNITY CONTENTS (PROFILE TABS)
-# ═══════════════════════════════════════════
 
 class MyPostsView(generics.ListAPIView):
     """Danh sách bài viết của tôi"""
