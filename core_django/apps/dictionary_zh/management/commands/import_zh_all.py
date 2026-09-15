@@ -34,7 +34,6 @@ class Command(BaseCommand):
                 res = res.replace(k, v)
             return res
 
-        # 1. Drop old data
         self.stdout.write(self.style.WARNING("Dropping all existing ZhWord and ZhExample data..."))
         with transaction.atomic():
             ZhWord.objects.all().delete()
@@ -43,10 +42,8 @@ class Command(BaseCommand):
         total_words_imported = 0
         total_examples_imported = 0
 
-        # Track composite key (word, pinyin, hsk_level)
         prepared_words = {}
 
-        # 2. Process HSK files
         hsk_files = ["Hsk1.json", "Hsk2.json", "Hsk3.json", "Hsk4.json", "Hsk5.json", "Hsk6.json", "Hsk7-8-9.json"]
         self.stdout.write(self.style.NOTICE("Importing HSK files..."))
         
@@ -130,7 +127,6 @@ class Command(BaseCommand):
 
             self.stdout.write(self.style.SUCCESS(f"  -> Finished {hsk_file}"))
 
-        # 3. Process Non-HSK parts
         self.stdout.write(self.style.NOTICE("Importing non-HSK parts..."))
         if os.path.exists(parts_path):
             part_files = sorted(

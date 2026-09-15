@@ -10,7 +10,6 @@ def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', 
     """
     Celery task to handle async translation via Database lookup or Vertex AI Priority PayGo.
     """
-    # Normalize text as requested by user
     q_lower = text_input.lower().strip()
     cleaned_query = re.sub(r'[。，、！？. , ! ?]+$', '', q_lower)
     if not cleaned_query:
@@ -25,10 +24,8 @@ def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', 
             )
         return result
 
-    # Tầng 1: Kiểm tra Database (Chỉ dịch từ tiếng Trung sang tiếng Việt mới tra cứu DB)
     if direction == 'zh_vi':
-        # Tầng 1.1: Kiểm tra Database (ZhExample)
-        # Sử dụng iregex cho phép dấu câu tùy chọn ở cuối
+        # Allow optional trailing punctuation
         regex_pattern = r'^' + re.escape(cleaned_query) + r'[。，、！？. , ! ?]*$'
         match = ZhExample.objects.filter(chinese__iregex=regex_pattern).first()
         if match:
@@ -47,7 +44,6 @@ def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', 
                 )
             return result
 
-        # Tầng 1.2: Kiểm tra Database (ZhWord)
         from django.db.models import Q
         from .models import ZhWord
         word_match = ZhWord.objects.filter(Q(word=cleaned_query) | Q(traditional=cleaned_query)).first()
@@ -67,7 +63,6 @@ def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', 
                 )
             return result
 
-    # Tầng 2: Gọi AI (Vertex AI Priority PayGo)
     if direction == 'vi_zh':
         system_prompt = "Bạn là một chuyên gia dịch thuật tiếng Việt sang tiếng Trung. Hãy dịch một cách mượt mà và tự nhiên nhất, chỉ trả về kết quả tiếng Trung (giản thể), không giải thích gì thêm."
     else:
@@ -107,7 +102,7 @@ def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', 
                 'source': 'ai_translation',
                 'status': 'SUCCESS'
             }
-            # Lưu trữ kết quả AI dịch thuật thành công dài hạn (7 ngày) chống lặp cuộc gọi LLM
+            # Cache successful AI translations for 7 days to avoid repeated LLM calls
             cache.set(f"ai_trans:{direction}:{hashed_text}", {"status": "success", "result": result_data}, timeout=7 * 24 * 60 * 60)
             if user_id:
                 ws_notify(
