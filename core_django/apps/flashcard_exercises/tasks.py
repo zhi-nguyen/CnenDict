@@ -85,10 +85,8 @@ def call_tts_service(text, lang):
 def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
     logger.info(f"Starting exercise generation task for: {word} ({lang})")
     
-    # 1. Fetch all existing exercises from DB
     exercises = FlashcardExercise.objects.filter(word=word, lang=lang)
     
-    # If user_id is provided, try to find unused exercises
     if user_id:
         completed_ids = list(UserFlashcardHistory.objects.filter(
             user_id=user_id, word=word, lang=lang
@@ -97,7 +95,6 @@ def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
         unused_reading = [ex for ex in exercises if ex.exercise_type == 'reading' and ex.id not in completed_ids]
         unused_listening = [ex for ex in exercises if ex.exercise_type == 'listening' and ex.id not in completed_ids]
         
-        # If both types have unused exercises, return them!
         if unused_reading and unused_listening:
             logger.info("Found unused exercises in DB cache for user.")
             reading_ex = unused_reading[0]
@@ -124,18 +121,16 @@ def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
             )
             return result_data
 
-        # If they've reached the 10 limit for either type, clear history for rotation
         reading_history_count = UserFlashcardHistory.objects.filter(
             user_id=user_id, word=word, lang=lang, exercise_type='reading'
         ).count()
         listening_history_count = UserFlashcardHistory.objects.filter(
             user_id=user_id, word=word, lang=lang, exercise_type='listening'
         ).count()
-        
+
         if reading_history_count >= 10 or listening_history_count >= 10:
             logger.info(f"User reached 10 exercises limit for word: {word}. Resetting history.")
             UserFlashcardHistory.objects.filter(user_id=user_id, word=word, lang=lang).delete()
-            # Select first available exercises to start rotation
             reading_ex = exercises.filter(exercise_type='reading').first()
             listening_ex = exercises.filter(exercise_type='listening').first()
             if reading_ex and listening_ex:
@@ -160,14 +155,12 @@ def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
                 )
                 return result_data
 
-    # 2. Call AI via Vertex AI to generate a new pair of exercises
     try:
         from apps.core_shared.ai_client import get_genai_client
         from google.genai import errors
 
         client = get_genai_client()
         
-        # Build exclusion lists
         exclude_reading = [ex.content.get('question') for ex in exercises if ex.exercise_type == 'reading']
         exclude_listening = [ex.content.get('sentence') for ex in exercises if ex.exercise_type == 'listening']
         
@@ -189,7 +182,6 @@ def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
         
         parsed = json.loads(cleaned_text)
         
-        # Save exercises to DB
         created_exercises = {}
         for ex_type in ['reading', 'listening']:
             if ex_type in parsed:
@@ -214,7 +206,6 @@ def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
                     'audio_url': audio_url
                 }
 
-        # Clear Redis processing flag
         cache_key = f"flashcard_ex:{word}:{lang}"
         cache.delete(cache_key)
 
