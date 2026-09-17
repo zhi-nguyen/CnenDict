@@ -15,7 +15,7 @@ class LeaderboardSnapshot(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     board_type = models.CharField(max_length=20, choices=BOARD_TYPES)
     lang = models.CharField(max_length=10, choices=[('zh', 'Chinese')], default='zh')
-    created_at = models.DateTimeField(auto_now_add=True, db_index=True)  # Thời điểm snapshot
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
         db_table = 'leaderboard_snapshot'
@@ -33,9 +33,9 @@ class LeaderboardEntry(models.Model):
     snapshot = models.ForeignKey(LeaderboardSnapshot, on_delete=models.CASCADE, related_name='entries')
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='leaderboard_entries')
     rank = models.IntegerField()
-    score = models.BigIntegerField()  # Giá trị dùng để xếp hạng
-    username = models.CharField(max_length=150)  # Denormalized để tránh query JOIN khi hiển thị
-    avatar_url = models.CharField(max_length=500, blank=True, default='') # Denormalized
+    score = models.BigIntegerField()
+    username = models.CharField(max_length=150)  # Denormalized to avoid JOIN on reads
+    avatar_url = models.CharField(max_length=500, blank=True, default='')
 
     class Meta:
         db_table = 'leaderboard_entry'
