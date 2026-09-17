@@ -171,15 +171,13 @@ def process_chat_exp(self, payload: dict) -> dict:
         logger.error(f"Invalid chat EXP payload: {payload}")
         return {'status': 'error', 'reason': 'missing_fields'}
     
-    # ── Lớp 1: Redis Dedup Lock ──
-    # cache.add() trả về True nếu key chưa tồn tại và set thành công.
-    # An toàn trên mọi cache backend của Django (Memcached, django-redis, ...)
+    # Layer 1 Redis dedup lock; falls back to Layer 2 Postgres unique key if Redis fails
     dedup_key = f"exp_dedup:CHAT:{user_id}:{lang}:{message_id}"
     try:
         lock_acquired = cache.add(dedup_key, '1', timeout=300)
     except Exception as cache_err:
         logger.warning(f"Cache.add failed, bypassing Lớp 1 cache check: {cache_err}")
-        lock_acquired = True  # Nếu Redis lỗi, bypass Lớp 1 và dựa vào Lớp 2 (Postgres unique key) để an toàn
+        lock_acquired = True
     
     if not lock_acquired:
         logger.warning(
@@ -191,7 +189,6 @@ def process_chat_exp(self, payload: dict) -> dict:
     try:
         user = User.objects.get(id=user_id)
         
-        # Tính EXP tổng hợp (net exp)
         SUPERIOR_ROLES = {'master', 'professor', 'interviewer'}
         is_superior = relation_type in SUPERIOR_ROLES
         
@@ -199,7 +196,6 @@ def process_chat_exp(self, payload: dict) -> dict:
             relation_type, is_reward, joy, sad
         )
         
-        # Xác định source_type và idempotency key dựa trên việc thưởng, phạt hay bình thường
         if is_reward == 'reward':
             source_type = 'CHAT_REWARD'
         elif is_reward == 'punish':
@@ -209,7 +205,6 @@ def process_chat_exp(self, payload: dict) -> dict:
             
         idemp_key = f"{source_type}:{user_id}:{lang}:{message_id}"
         
-        # Thực hiện 1 giao dịch EXP hợp nhất duy nhất
         result = LevelingService.add_exp(
             user=user, lang=lang, amount=exp_amount,
             source_type=source_type,
@@ -218,7 +213,6 @@ def process_chat_exp(self, payload: dict) -> dict:
             note=f'Chat EXP ({relation_type}, is_reward={is_reward}, joy={joy}, sad={sad})'
         )
         
-        # WebSocket notification nếu level up
         if result.get('leveled_up') and not result.get('already_processed'):
             from core_project.ws_utils import ws_notify
             ws_notify(
@@ -234,7 +228,6 @@ def process_chat_exp(self, payload: dict) -> dict:
                 persist=True,
             )
         
-        # WebSocket notification cho EXP change
         if not result.get('already_processed'):
             from core_project.ws_utils import ws_notify
             net_change = exp_amount
@@ -257,7 +250,6 @@ def process_chat_exp(self, payload: dict) -> dict:
                 persist=False,
             )
 
-        # ── Phát Quest Action Signal cho Chat AI ──
         if not result.get('already_processed'):
             try:
                 from .quest_signals import quest_action_signal
@@ -274,7 +266,7 @@ def process_chat_exp(self, payload: dict) -> dict:
         return {'status': 'success', **result}
         
     except IntegrityError:
-        # Lớp 2 đã chặn — không retry, trả về skipped
+        # Layer 2 DB unique constraint caught a duplicate delivery
         logger.warning(f"DB IntegrityError for message_id={message_id}. Already processed.")
         return {'status': 'skipped', 'reason': 'db_idempotency'}
     except User.DoesNotExist:
@@ -282,7 +274,7 @@ def process_chat_exp(self, payload: dict) -> dict:
         return {'status': 'error', 'reason': 'user_not_found'}
     except Exception as e:
         logger.error(f"Failed to process chat EXP: {e}", exc_info=True)
-        # Xóa Redis lock để cho phép retry
+        # Release Redis dedup lock so the retry can execute
         try:
             cache.delete(dedup_key)
         except Exception:
