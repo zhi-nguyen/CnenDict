@@ -98,7 +98,6 @@ def purge_old_pdf_exports_task():
     """
     expiry_time = timezone.now() - datetime.timedelta(hours=24)
     
-    # Truy xuất các tác vụ cũ thuộc nhóm trạng thái kết thúc (Terminal states)
     old_tasks = PDFExportTask.objects.filter(
         created_at__lt=expiry_time,
         status__in=['COMPLETED', 'FAILED']
@@ -107,12 +106,10 @@ def purge_old_pdf_exports_task():
     count = 0
     for task in old_tasks:
         if task.pdf_file:
-            # THAO TÁC BẮT BUỘC (CRITICAL): 
-            # Gọi lệnh xóa tệp vật lý trên ổ đĩa với tham số save=False 
-            # nhằm tránh kích hoạt ngược luồng lưu trữ (save) không mong muốn.
+            # save=False prevents triggering an unnecessary model save during deletion
             task.pdf_file.delete(save=False) 
             
-        task.delete() # Giải phóng bản ghi khỏi cơ sở dữ liệu PostgreSQL
+        task.delete()
         count += 1
         
     return f"Tiến trình hoàn tất: Đã giải phóng {count} tệp PDF quá hạn."
