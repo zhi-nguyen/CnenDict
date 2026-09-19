@@ -106,11 +106,10 @@ class SePayWebhookView(APIView):
     Không throttle — SePay cần gửi bất cứ lúc nào.
     """
     permission_classes = [AllowAny]
-    authentication_classes = []  # Không dùng JWT auth
-    throttle_classes = []  # Không throttle webhook
+    authentication_classes = []
+    throttle_classes = []
 
     def post(self, request, *args, **kwargs):
-        # 1. Xác thực HMAC signature
         signature = request.headers.get('Authorization', '')
         if not signature:
             signature = request.headers.get('X-SePay-Signature', '')
@@ -129,7 +128,6 @@ class SePayWebhookView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED
             )
 
-        # 2. Parse payload
         try:
             payload = request.data
         except Exception:
@@ -138,7 +136,6 @@ class SePayWebhookView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 3. Xử lý webhook
         try:
             result = payment_service.handle_webhook(payload)
             return Response(result, status=status.HTTP_200_OK)
@@ -163,14 +160,12 @@ class PaymentStatusView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        # Auto-expire nếu đã quá hạn
         if order.is_expired:
             order.status = 'EXPIRED'
             order.save(update_fields=['status'])
 
         data = PaymentOrderSerializer(order).data
 
-        # Nếu đã thanh toán, kèm theo subscription info
         if order.status == 'PAID':
             sub = getattr(request.user, 'subscription', None)
             if sub:
