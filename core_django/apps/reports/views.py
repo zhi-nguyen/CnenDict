@@ -16,9 +16,8 @@ from .models import FeatureReport, SupportRequest
 from .throttles import ReportAnonRateThrottle, ReportUserRateThrottle
 from apps.media.tasks import trigger_image_regeneration_task
 
-# Cấu hình Signed URL cho Guest ticket access
 SUPPORT_TICKET_SALT = "support-ticket-access"
-SUPPORT_TICKET_MAX_AGE = 7 * 24 * 3600  # 7 ngày (604800 giây)
+SUPPORT_TICKET_MAX_AGE = 7 * 24 * 3600
 
 
 class ContentReportView(APIView):
@@ -31,10 +30,8 @@ class ContentReportView(APIView):
             context={'request': request}
         )
 
-        # Check validation errors
         if not serializer.is_valid():
             errors = serializer.errors
-            # Nếu là lỗi trùng lặp (code='duplicate'), trả về HTTP 409 Conflict
             for field, err_list in errors.items():
                 for err in err_list:
                     if getattr(err, 'code', None) == 'duplicate':
@@ -44,20 +41,16 @@ class ContentReportView(APIView):
                         )
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
-        # Thiết lập reporter nếu user đã authenticated
         reporter = request.user if request.user.is_authenticated else None
 
-        # Lưu vào Database
         report = serializer.save(reporter=reporter)
 
-        # Kích hoạt nghiệp vụ tự động nếu report_type == 'image'
         if report.report_type == 'image':
             word_id = str(report.object_id)
             lang = 'zh'
             guest_id = report.guest_id
             user_id = str(reporter.id) if reporter else (guest_id if str(guest_id).startswith('guest_') else f"guest_{guest_id}")
 
-            # Đẩy Celery task xử lý tái sinh ảnh bất đồng bộ
             trigger_image_regeneration_task.apply_async(
                 args=[word_id, lang, user_id],
             )
