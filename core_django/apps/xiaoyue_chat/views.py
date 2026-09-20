@@ -104,7 +104,7 @@ class XiaoyueChatSendView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # ── Trừ coin trước khi gửi tin nhắn ──
+        # Charge coins before sending message
         from apps.gamification.coin_service import CoinService, InsufficientCoinsError
         lang = persona_obj.learning_language
         config = CoinService.get_coin_config(user_tier)
@@ -350,7 +350,7 @@ class XiaoyueChatPersonaView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # ── Trừ coin trước khi tạo persona ──
+        # Charge coins before creating persona
         from apps.gamification.coin_service import CoinService, InsufficientCoinsError
         user_tier = getattr(user.subscription, 'tier', 'Free') if hasattr(user, 'subscription') else 'Free'
         config = CoinService.get_coin_config(user_tier)
@@ -507,7 +507,6 @@ class XiaoyueChatHistoryView(APIView):
         try:
             redis_client = get_redis_client()
             
-            # --- CASE 1: First load (Retrieve from Redis) ---
             if db_offset_str is None:
                 redis_key = f"chat:history:{user_id}:{persona_id}"
                 redis_data = redis_client.lrange(redis_key, -20, -1)
@@ -559,12 +558,11 @@ class XiaoyueChatHistoryView(APIView):
                         "db_offset": 0
                     }, status=status.HTTP_200_OK)
                 
-                # If Redis is completely empty (e.g. expired session), fall back to DB first page
+                # Fall back to DB first page if Redis history expired or is empty
                 db_offset = 0
             else:
                 db_offset = int(db_offset_str)
                 
-            # --- CASE 2: Paginate older messages from DB ---
             db_msgs = ChatMessage.objects.filter(user=user, persona_id=persona_id).order_by("-timestamp")[db_offset:db_offset + limit]
             
             messages = []
