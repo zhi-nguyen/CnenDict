@@ -204,7 +204,6 @@ from firebase_admin import credentials, auth as firebase_auth
 
 logger = logging.getLogger(__name__)
 
-# Initialize Firebase Admin SDK
 firebase_key_path = os.path.join(settings.BASE_DIR, 'cnen-auth-key.json')
 if not firebase_admin._apps:
     try:
@@ -228,7 +227,6 @@ class FirebaseLoginView(APIView):
             return Response({"detail": "Token ID không được cung cấp."}, status=400)
 
         try:
-            # Verify the ID token
             decoded_token = firebase_auth.verify_id_token(id_token)
             uid = decoded_token.get('uid')
             email = decoded_token.get('email')
@@ -244,13 +242,12 @@ class FirebaseLoginView(APIView):
         User = get_user_model()
         user = None
 
-        # 1. Try to find by firebase_uid
         try:
             user = User.objects.get(firebase_uid=uid)
         except User.DoesNotExist:
             pass
 
-        # 2. Try to find by email and associate
+        # Associate existing account by email if firebase_uid is not linked yet
         if not user and email:
             try:
                 user = User.objects.get(email=email)
@@ -259,10 +256,8 @@ class FirebaseLoginView(APIView):
             except User.DoesNotExist:
                 pass
 
-        # 3. Create a new user if they don't exist
         if not user:
             username = email.split('@')[0] if email else f"user_{uid[:8]}"
-            # Ensure unique username
             base_username = username
             counter = 1
             while User.objects.filter(username=username).exists():
@@ -293,7 +288,6 @@ class FirebaseLoginView(APIView):
                 )
                 grant_new_user_trial_pro(user)
 
-        # Update first_name and last_name if empty and name is available
         if name and not user.first_name and not user.last_name:
             parts = name.split(' ', 1)
             if len(parts) > 1:
@@ -302,7 +296,6 @@ class FirebaseLoginView(APIView):
                 user.first_name = name
             user.save()
 
-        # Sync profile picture from Google/Firebase asynchronously via Celery
         picture_url = decoded_token.get('picture')
         if picture_url and not user.avatar:
             from django.db import transaction
@@ -315,13 +308,11 @@ class FirebaseLoginView(APIView):
             )
 
 
-        # Generate SimpleJWT tokens
         from rest_framework_simplejwt.tokens import RefreshToken
         refresh = RefreshToken.for_user(user)
         access_token = str(refresh.access_token)
         refresh_token = str(refresh)
 
-        # Build response and set cookies
         from .serializers import UserDetailSerializer
         user_data = UserDetailSerializer(user, context={'request': request}).data
         response = Response({
@@ -330,7 +321,6 @@ class FirebaseLoginView(APIView):
             "user": user_data
         }, status=200)
 
-        # Retrieve cookie configs
         cookie_secure = settings.SIMPLE_JWT.get('AUTH_COOKIE_SECURE', True)
         cookie_samesite = settings.SIMPLE_JWT.get('AUTH_COOKIE_SAME_SITE', 'Lax')
         cookie_httponly = settings.SIMPLE_JWT.get('AUTH_COOKIE_HTTPONLY', True)
