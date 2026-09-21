@@ -1,20 +1,9 @@
 version: "3.8"
 
-# ══════════════════════════════════════════════════════════════
-#  XiaoYueDict — Cloud VPS Stack
-#  Runs ALL services EXCEPT ai-service-zh
-#  (AI services run on local GPU machine, accessed via private IP)
-#
-#  Usage:
-#    docker compose -f docker-compose.cloud.yml up -d
-# ══════════════════════════════════════════════════════════════
+# Cloud VPS stack: runs all services except ai-service-zh (local GPU machine).
+# Usage: docker compose -f docker-compose.cloud.yml up -d
 
 services:
-  # ══════════════════════════════════════════════════════════
-  #  INFRASTRUCTURE
-  # ══════════════════════════════════════════════════════════
-
-  # ── Reverse Proxy & Router ──
   nginx:
     image: nginx:alpine
     ports:
