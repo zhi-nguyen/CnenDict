@@ -115,10 +115,8 @@ CORS_ALLOWED_ORIGINS = [
 if _cors_origins:
     CORS_ALLOWED_ORIGINS.extend([o.strip() for o in _cors_origins.split(',') if o.strip()])
 
-if not DEBUG:
-    CORS_ALLOWED_ORIGIN_REGEXES = [
-        r"^https:\/\/xiaoyue-dict-.*\.vercel\.app$",
-    ]
+_cors_regexes = os.environ.get('CORS_ALLOWED_ORIGIN_REGEXES', '')
+CORS_ALLOWED_ORIGIN_REGEXES = [r.strip() for r in _cors_regexes.split(',') if r.strip()]
 
 CORS_EXPOSE_HEADERS = ['Retry-After']
 
@@ -127,16 +125,8 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
     'x-guest-id',
 ]
 
-# CSRF Trusted Origins (required for Django 4+ when behind reverse proxy)
 _csrf_origins = os.environ.get('CSRF_TRUSTED_ORIGINS', '')
-if _csrf_origins:
-    CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins.split(',') if o.strip()]
-else:
-    if not DEBUG:
-        CSRF_TRUSTED_ORIGINS = [
-            'https://cnendict.xyz',
-            'https://www.cnendict.xyz',
-        ]
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins.split(',') if o.strip()]
 
 # Cloudflare terminates SSL and forwards X-Forwarded-Proto
 if not DEBUG:
@@ -189,7 +179,7 @@ CELERY_BEAT_SCHEDULE = {
 CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.redis.RedisCache',
-        'LOCATION': os.environ.get('REDIS_CACHE_URL', 'redis://:xiaoyue_redis_secret@redis:6379/1'),
+        'LOCATION': os.environ.get('REDIS_CACHE_URL', 'redis://redis:6379/1'),
     }
 }
 
@@ -228,8 +218,16 @@ SIMPLE_JWT = {
 }
 
 XIAOYUE_DATA_ROOT = os.environ.get('XIAOYUE_DATA_ROOT', '/data')
-
 AI_SERVICE_AVAILABLE = os.environ.get('AI_SERVICE_AVAILABLE', 'True').lower() == 'true'
+
+GOOGLE_CLOUD_PROJECT = os.environ.get('GOOGLE_CLOUD_PROJECT', '')
+GOOGLE_CLOUD_LOCATION = os.environ.get('GOOGLE_CLOUD_LOCATION', 'asia-southeast1')
+GOOGLE_CLOUD_TRANSLATE_LOCATION = os.environ.get('GOOGLE_CLOUD_TRANSLATE_LOCATION', 'global')
+GS_BUCKET_NAME = os.environ.get('GS_BUCKET_NAME', '')
+FIREBASE_CREDENTIALS_PATH = os.environ.get(
+    'FIREBASE_CREDENTIALS_PATH',
+    str(BASE_DIR / 'cnen-auth-key.json'),
+)
 
 SEPAY_WEBHOOK_SECRET = os.environ.get('SEPAY_WEBHOOK_SECRET', '')
 SEPAY_BANK_CODE = os.environ.get('SEPAY_BANK_CODE', '')
@@ -237,6 +235,20 @@ SEPAY_ACCOUNT_NUMBER = os.environ.get('SEPAY_ACCOUNT_NUMBER', '')
 SEPAY_ACCOUNT_NAME = os.environ.get('SEPAY_ACCOUNT_NAME', '')
 SEPAY_ORDER_PREFIX = os.environ.get('SEPAY_ORDER_PREFIX', 'CNEN')
 SEPAY_PAYMENT_TIMEOUT_MINUTES = int(os.environ.get('SEPAY_PAYMENT_TIMEOUT_MINUTES', '15'))
+VIETQR_BASE_URL = os.environ.get('VIETQR_BASE_URL', 'https://img.vietqr.io/image/')
+
+TTS_DEFAULT_ZH_VOICE = os.environ.get('DEFAULT_ZH_VOICE', 'zh-CN-XiaoxiaoNeural')
+TTS_VOICE_ZH_FEMALE = os.environ.get('TTS_VOICE_ZH_FEMALE', 'zh-CN-XiaoxiaoNeural')
+TTS_VOICE_ZH_MALE = os.environ.get('TTS_VOICE_ZH_MALE', 'zh-CN-YunxiNeural')
+
+PDF_CJK_FONT_URL = os.environ.get(
+    'PDF_CJK_FONT_URL',
+    'https://github.com/google/fonts/raw/main/ofl/zcoolxiaowei/ZCOOLXiaoWei-Regular.ttf',
+)
+HANZI_WRITER_CDN_URL = os.environ.get(
+    'HANZI_WRITER_CDN_URL',
+    'https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0',
+)
 
 # Chat AI & RAG Configuration
 GEMINI_MODEL_NAME = os.environ.get('GEMINI_MODEL_NAME', 'gemini-2.5-flash')
