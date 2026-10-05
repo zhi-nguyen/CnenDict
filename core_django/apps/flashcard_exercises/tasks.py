@@ -156,7 +156,7 @@ def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
                 return result_data
 
     try:
-        from apps.core_shared.ai_client import get_genai_client
+        from apps.core_shared.ai_client import get_genai_client, get_gemini_model_name
         from google.genai import errors
 
         client = get_genai_client()
@@ -168,7 +168,7 @@ def generate_exercises_task(self, word, lang, user_id=None, **kwargs):
         
         logger.info(f"Sending prompt to Gemini: {prompt}")
         response = client.models.generate_content(
-            model='gemini-2.5-flash',
+            model=get_gemini_model_name(),
             contents=prompt,
             config={
                 'system_instruction': get_exercise_system_prompt(lang),
@@ -242,14 +242,14 @@ def check_writing_task(self, sentence, target_word, lang, user_id=None, cost=0, 
     logger.info(f"Starting writing grammar check task for word: {target_word}, task_id: {writing_task_id}")
     
     try:
-        from apps.core_shared.ai_client import get_genai_client
+        from apps.core_shared.ai_client import get_genai_client, get_gemini_model_name
         from google.genai import errors
 
         client = get_genai_client()
         prompt = get_writing_prompt(sentence, target_word, lang)
         
         response = client.models.generate_content(
-            model='gemini-2.5-flash',
+            model=get_gemini_model_name(),
             contents=prompt,
             config={
                 'system_instruction': get_writing_check_system_prompt(lang),
@@ -323,7 +323,7 @@ def check_general_writing_task(self, sentence, lang, user_id=None, cost=0, writi
     logger.info(f"Starting general writing check task for user: {user_id}, task_id: {writing_task_id}")
     
     try:
-        from apps.core_shared.ai_client import get_genai_client
+        from apps.core_shared.ai_client import get_genai_client, get_gemini_model_name
         from google.genai import errors
 
         client = get_genai_client()
@@ -342,7 +342,7 @@ Bạn phải trả về một đối tượng JSON hợp lệ duy nhất có c�
         prompt = f"Ngôn ngữ: '{lang_name}'. Bài viết của học sinh: '{sentence}'."
 
         response = client.models.generate_content(
-            model='gemini-2.5-flash',
+            model=get_gemini_model_name(),
             contents=prompt,
             config={
                 'system_instruction': system_instruction,

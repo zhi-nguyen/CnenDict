@@ -11,7 +11,9 @@ class Command(BaseCommand):
     help = 'Import HSK vocabulary data from JSON files'
 
     def add_arguments(self, parser):
-        parser.add_argument('--path', type=str, default='f:/BaiTap_DuAn/XiaoYue/none_sps/demo_hsk/word_data/final', help='Path to the directory containing JSON files')
+        from django.conf import settings
+        default_path = os.path.join(getattr(settings, 'XIAOYUE_DATA_ROOT', '/data'), 'demo_hsk', 'word_data', 'final')
+        parser.add_argument('--path', type=str, default=default_path, help='Path to the directory containing JSON files')
 
     def handle(self, *args, **options):
         base_dir = options['path']
