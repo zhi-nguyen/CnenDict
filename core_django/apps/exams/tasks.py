@@ -18,7 +18,10 @@ def process_exam_media_task(exam_id):
     update database records with GCS URLs, and delete local temp files.
     """
     logger.info(f"🚀 Starting background media processing for exam: {exam_id}")
-    bucket_name = os.environ.get('GS_BUCKET_NAME', 'cnen-bucket')
+    bucket_name = os.environ.get('GS_BUCKET_NAME') or getattr(settings, 'GS_BUCKET_NAME', '')
+    if not bucket_name:
+        logger.error("GS_BUCKET_NAME is not configured; cannot upload exam media.")
+        return "GS_BUCKET_NAME is not configured"
     
     try:
         exam = Exam.objects.get(exam_id=exam_id)
