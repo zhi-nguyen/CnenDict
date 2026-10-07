@@ -38,16 +38,18 @@ def _sanitize_text_for_audio(text: str, learning_language: str = "zh") -> str:
     return cleaned_text
 
 
-# Voice presets for Chinese (zh-CN-XiaoxiaoNeural)
+import os
+DEFAULT_ZH_VOICE = os.environ.get("DEFAULT_ZH_VOICE", "zh-CN-XiaoxiaoNeural")
+
 VOICE_PRESETS = {
-    "neutral": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "+0%", "volume": "+0%"},
-    "happy": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "+10%", "volume": "+10%"},
-    "excited": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "+15%", "volume": "+20%"},
-    "cheerful": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "+10%", "volume": "+10%"},
-    "strict": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "-5%", "volume": "+10%"},
-    "concerned": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "-5%", "volume": "-15%"},
-    "sulking": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "-10%", "volume": "-10%"},
-    "angry": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "+20%", "volume": "+25%"}
+    "neutral": {"voice": DEFAULT_ZH_VOICE, "rate": "+0%", "volume": "+0%"},
+    "happy": {"voice": DEFAULT_ZH_VOICE, "rate": "+10%", "volume": "+10%"},
+    "excited": {"voice": DEFAULT_ZH_VOICE, "rate": "+15%", "volume": "+20%"},
+    "cheerful": {"voice": DEFAULT_ZH_VOICE, "rate": "+10%", "volume": "+10%"},
+    "strict": {"voice": DEFAULT_ZH_VOICE, "rate": "-5%", "volume": "+10%"},
+    "concerned": {"voice": DEFAULT_ZH_VOICE, "rate": "-5%", "volume": "-15%"},
+    "sulking": {"voice": DEFAULT_ZH_VOICE, "rate": "-10%", "volume": "-10%"},
+    "angry": {"voice": DEFAULT_ZH_VOICE, "rate": "+20%", "volume": "+25%"}
 }
 
 def get_voice_presets(learning_language: str = "zh") -> dict:
