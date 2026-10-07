@@ -504,8 +504,10 @@ class InitiateCoinPurchaseView(views.APIView):
         account_name = get_sepay_account_name()
 
         import urllib.parse
+        from django.conf import settings
+        vietqr_base = getattr(settings, 'VIETQR_BASE_URL', 'https://img.vietqr.io/image/')
         qr_url = (
-            f"https://img.vietqr.io/image/"
+            f"{vietqr_base}"
             f"{bank_code}-{account_number}-compact2.png"
             f"?amount={int(order.price)}"
             f"&addInfo={urllib.parse.quote(order.transfer_content)}"

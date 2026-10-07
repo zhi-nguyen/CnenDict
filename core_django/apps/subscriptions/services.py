@@ -230,11 +230,9 @@ class SePayPaymentService:
         account_number = get_sepay_account_number()
         account_name = get_sepay_account_name()
 
-        # VietQR image URL format:
-        # https://img.vietqr.io/image/{bankCode}-{accountNumber}-<template>.png
-        # ?amount={amount}&addInfo={content}&accountName={name}
+        vietqr_base = getattr(settings, 'VIETQR_BASE_URL', 'https://img.vietqr.io/image/')
         qr_url = (
-            f"https://img.vietqr.io/image/"
+            f"{vietqr_base}"
             f"{bank_code}-{account_number}-compact2.png"
             f"?amount={int(order.amount)}"
             f"&addInfo={order.transfer_content}"
