@@ -53,7 +53,10 @@ def _get_genai_client():
         logger.warning("Vertex AI Imagen client unavailable: GOOGLE_CLOUD_PROJECT not set.")
         return None
 
-    location = os.environ.get("IMAGEN_LOCATION", "us-central1")
+    location = os.environ.get("IMAGEN_LOCATION", "")
+    if not location:
+        logger.warning("Vertex AI Imagen client unavailable: IMAGEN_LOCATION not set.")
+        return None
     try:
         _genai_client = genai.Client(vertexai=True, project=project_id, location=location)
     except Exception as exc:
@@ -131,9 +134,12 @@ def generate_image(word_id: str, lang: str, prompt: str) -> str:
             client = _get_genai_client()
             if not client:
                 raise RuntimeError("Google GenAI Imagen client is not initialized")
+            imagen_model = os.environ.get("IMAGEN_MODEL_NAME", "")
+            if not imagen_model:
+                raise RuntimeError("IMAGEN_MODEL_NAME environment variable must be set for image generation")
             try:
                 response = client.models.generate_images(
-                    model=os.environ.get("IMAGEN_MODEL_NAME", "imagen-4.0-ultra-generate-001"),
+                    model=imagen_model,
                     prompt=prompt,
                     config=types.GenerateImagesConfig(
                         number_of_images=1,

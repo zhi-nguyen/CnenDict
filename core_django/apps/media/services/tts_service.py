@@ -11,9 +11,9 @@ from google.cloud import storage
 logger = logging.getLogger(__name__)
 
 TTS_CACHE_DIR = os.environ.get("TTS_CACHE_DIR", os.path.join("/app", "media", "tts_cache"))
-DEFAULT_ZH_VOICE = os.environ.get("DEFAULT_ZH_VOICE", "zh-CN-XiaoxiaoNeural")
+DEFAULT_ZH_VOICE = os.environ.get("DEFAULT_ZH_VOICE", "")
 TTS_VOICE_ZH_FEMALE = os.environ.get("TTS_VOICE_ZH_FEMALE", DEFAULT_ZH_VOICE)
-TTS_VOICE_ZH_MALE = os.environ.get("TTS_VOICE_ZH_MALE", "zh-CN-YunxiNeural")
+TTS_VOICE_ZH_MALE = os.environ.get("TTS_VOICE_ZH_MALE", "")
 GS_BUCKET_NAME = os.environ.get("GS_BUCKET_NAME", "")
 
 VOICE_MAPPING = {

@@ -39,7 +39,7 @@ def _sanitize_text_for_audio(text: str, learning_language: str = "zh") -> str:
 
 
 import os
-DEFAULT_ZH_VOICE = os.environ.get("DEFAULT_ZH_VOICE", "zh-CN-XiaoxiaoNeural")
+DEFAULT_ZH_VOICE = os.environ.get("DEFAULT_ZH_VOICE", "")
 
 VOICE_PRESETS = {
     "neutral": {"voice": DEFAULT_ZH_VOICE, "rate": "+0%", "volume": "+0%"},

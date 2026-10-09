@@ -90,7 +90,9 @@ class ChineseTutorAgent:
     
     def __init__(self):
         """Reuse the shared Vertex AI Gemini client singleton."""
-        self.model_name = getattr(django_settings, "GEMINI_MODEL_NAME", "gemini-2.5-flash")
+        self.model_name = getattr(django_settings, "GEMINI_MODEL_NAME", "")
+        if not self.model_name:
+            raise ValueError("GEMINI_MODEL_NAME environment variable must be set.")
         logger.info(f"Initializing Tutor Agent with model: {self.model_name}")
         self.client = get_genai_client()
     

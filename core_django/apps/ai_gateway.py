@@ -36,7 +36,9 @@ class AIFallbackGateway:
         project_id = os.environ.get("GOOGLE_CLOUD_PROJECT") or getattr(settings, "GOOGLE_CLOUD_PROJECT", "")
         if not project_id:
             raise ValueError("GOOGLE_CLOUD_PROJECT environment variable must be set for Cloud Translation.")
-        location = os.environ.get("GOOGLE_CLOUD_TRANSLATE_LOCATION") or getattr(settings, "GOOGLE_CLOUD_TRANSLATE_LOCATION", "global")
+        location = os.environ.get("GOOGLE_CLOUD_TRANSLATE_LOCATION") or getattr(settings, "GOOGLE_CLOUD_TRANSLATE_LOCATION", "")
+        if not location:
+            raise ValueError("GOOGLE_CLOUD_TRANSLATE_LOCATION environment variable must be set for Cloud Translation.")
         
         credentials, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/cloud-platform'])
         auth_req = AuthRequest()

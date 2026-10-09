@@ -16,7 +16,7 @@ from apps.subscriptions.middleware import refund_volume_limit
 logger = logging.getLogger(__name__)
 
 AI_SERVICE_URLS = {
-    'zh': os.environ.get('AI_SERVICE_ZH_URL', 'http://ai-service-zh:8001/api/v1/score'),
+    'zh': os.environ.get('AI_SERVICE_ZH_URL') or getattr(settings, 'AI_SERVICE_ZH_URL', ''),
 }
 
 TARGET_SAMPLE_RATE = 16000
