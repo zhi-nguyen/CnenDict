@@ -39,7 +39,10 @@ class AzureSpeechTokenView(APIView):
         # Lấy cấu hình mềm cho confidence threshold
         confidence_threshold = getattr(settings, 'AZURE_SPEECH_CONFIDENCE_THRESHOLD', None)
         if confidence_threshold is None:
-            confidence_threshold = float(os.getenv('AZURE_SPEECH_CONFIDENCE_THRESHOLD', 0.55))
+            raw_threshold = os.getenv('AZURE_SPEECH_CONFIDENCE_THRESHOLD', '').strip()
+            if not raw_threshold:
+                raise ValueError("Missing required environment variable: AZURE_SPEECH_CONFIDENCE_THRESHOLD")
+            confidence_threshold = float(raw_threshold)
 
         if not azure_key or not azure_region:
             return Response(
