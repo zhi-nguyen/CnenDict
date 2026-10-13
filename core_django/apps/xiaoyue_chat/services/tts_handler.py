@@ -1,15 +1,20 @@
 """
-Text-to-Speech handler and utilities.
-Contains Voice presets and text sanitization helpers.
-No longer depends on edge-tts as audio is generated via Azure Speech Service.
+Text-to-Speech handler and utilities for AI Chat.
+Contains Edge-TTS voice presets and text sanitization helpers.
 """
 
 import logging
+import os
 import re
+from typing import Dict
 
 logger = logging.getLogger(__name__)
 
-def _sanitize_text_for_audio(text: str, learning_language: str = "zh") -> str:
+DEFAULT_VOICE_ENV = "DEFAULT_ZH_VOICE"
+DEFAULT_EMOTION = "neutral"
+DEFAULT_LANGUAGE = "zh"
+
+def _sanitize_text_for_audio(text: str, learning_language: str = DEFAULT_LANGUAGE) -> str:
     """
     Sanitize text for speech synthesis:
     1. Replace ellipses with commas to add natural pauses.
@@ -38,21 +43,39 @@ def _sanitize_text_for_audio(text: str, learning_language: str = "zh") -> str:
     return cleaned_text
 
 
-import os
-DEFAULT_ZH_VOICE = os.environ.get("DEFAULT_ZH_VOICE", "")
+DEFAULT_ZH_VOICE = os.environ.get(DEFAULT_VOICE_ENV, "").strip()
 
-VOICE_PRESETS = {
-    "neutral": {"voice": DEFAULT_ZH_VOICE, "rate": "+0%", "volume": "+0%"},
-    "happy": {"voice": DEFAULT_ZH_VOICE, "rate": "+10%", "volume": "+10%"},
-    "excited": {"voice": DEFAULT_ZH_VOICE, "rate": "+15%", "volume": "+20%"},
-    "cheerful": {"voice": DEFAULT_ZH_VOICE, "rate": "+10%", "volume": "+10%"},
-    "strict": {"voice": DEFAULT_ZH_VOICE, "rate": "-5%", "volume": "+10%"},
-    "concerned": {"voice": DEFAULT_ZH_VOICE, "rate": "-5%", "volume": "-15%"},
-    "sulking": {"voice": DEFAULT_ZH_VOICE, "rate": "-10%", "volume": "-10%"},
-    "angry": {"voice": DEFAULT_ZH_VOICE, "rate": "+20%", "volume": "+25%"}
+VOICE_PRESET_PROSODY: Dict[str, Dict[str, str]] = {
+    "neutral": {"rate": "+0%", "volume": "+0%"},
+    "happy": {"rate": "+10%", "volume": "+10%"},
+    "excited": {"rate": "+15%", "volume": "+20%"},
+    "cheerful": {"rate": "+10%", "volume": "+10%"},
+    "strict": {"rate": "-5%", "volume": "+10%"},
+    "concerned": {"rate": "-5%", "volume": "-15%"},
+    "sulking": {"rate": "-10%", "volume": "-10%"},
+    "angry": {"rate": "+20%", "volume": "+25%"},
 }
 
-def get_voice_presets(learning_language: str = "zh") -> dict:
-    """Return Chinese voice presets."""
-    return VOICE_PRESETS
+VOICE_PRESETS: Dict[str, Dict[str, str]] = {
+    emotion: {"voice": DEFAULT_ZH_VOICE, **prosody}
+    for emotion, prosody in VOICE_PRESET_PROSODY.items()
+}
+
+
+def get_voice_presets(learning_language: str = DEFAULT_LANGUAGE) -> Dict[str, Dict[str, str]]:
+    """Return Chinese Edge-TTS voice presets resolved from the current environment."""
+    voice = os.environ.get(DEFAULT_VOICE_ENV, DEFAULT_ZH_VOICE).strip()
+    return {
+        emotion: {"voice": voice, **prosody}
+        for emotion, prosody in VOICE_PRESET_PROSODY.items()
+    }
+
+
+def resolve_voice_preset(emotion: str, learning_language: str = DEFAULT_LANGUAGE) -> Dict[str, str]:
+    """Return a validated voice preset for the requested emotion."""
+    presets = get_voice_presets(learning_language)
+    preset = presets.get(emotion, presets[DEFAULT_EMOTION])
+    if not preset["voice"]:
+        raise ValueError(f"Missing required environment variable: {DEFAULT_VOICE_ENV}")
+    return preset
 
