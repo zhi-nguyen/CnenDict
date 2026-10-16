@@ -412,7 +412,6 @@ graph TD
 | Google text-embedding-004 | REST API | Sinh vector embeddings cho RAG |
 | Microsoft Edge-TTS | Python SDK | Text-to-Speech neural voices |
 | SePay | Webhook callback | Xác nhận thanh toán |
-| Azure Speech SDK | REST API | Speech token (Azure pronunciation) |
 
 ### 6.4. Giao diện Truyền thông (Communication Interface)
 

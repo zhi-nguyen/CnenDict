@@ -47,7 +47,7 @@ Chinese Dictionary & Learning Platform — Django Monolith + Celery Task Queue +
 
 [ Django Monolith ] ──► Queue Broker (Redis DB 0) ──► [ Celery Workers (2 queues) ]
                                                         ├── queue_default: PDF, TTS, Image, Translation, Leaderboard, Cron
-                                                        └── queue_ai: Pronunciation Scoring (ZH), AI Chat (Gemini + Azure TTS), RAG, Exercises
+                                                        └── queue_ai: Pronunciation Scoring (ZH), AI Chat (Gemini + Edge-TTS), RAG, Exercises
                                                                 └── HTTP (Tailscale) ──► [ AI Chinese Scorer (8001, GPU) ]
 ```
 
