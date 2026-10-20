@@ -80,3 +80,70 @@ def get_writing_prompt(sentence, target_word, lang="zh"):
     lang_name = "tiếng Trung"
     return f"Từ vựng mục tiêu: '{target_word}'. Ngôn ngữ: '{lang_name}'. Câu của học sinh viết: '{sentence}'."
 
+
+def get_writing_decision_input(sentence: str, target_word: str) -> str:
+    """Format the shared context passed to gemini-decision-2 for writing evaluation."""
+    return (
+        f"Target word (Simplified Chinese): {target_word}\n"
+        f"Student sentence (Simplified Chinese): {sentence}"
+    )
+
+
+def get_writing_decision_questions() -> dict[str, dict[str, str]]:
+    """Return the four orthogonal yes/no rubric questions for check_writing_task."""
+    return {
+        "no_typo": {
+            "type": "noul",
+            "instructions": (
+                "The student sentence is written in Simplified Chinese and contains no spelling "
+                "or character mistakes, including homophones or visually similar characters such as "
+                "的/地/得 or 在/再. Only treat 他/她/它 as an error if it clearly contradicts explicit "
+                "context within the sentence itself (for example, '我的妈妈很好，他很爱我')."
+            ),
+        },
+        "valid_grammar": {
+            "type": "noul",
+            "instructions": (
+                "The student sentence is complete Simplified Chinese (not mixed with other languages) "
+                "with correct grammar, word order, and function words."
+            ),
+        },
+        "is_meaningful": {
+            "type": "noul",
+            "instructions": (
+                "The student sentence has a clear, logical, and natural meaning in everyday Chinese "
+                "communication (not gibberish or nonsensical)."
+            ),
+        },
+        "correct_word_usage": {
+            "type": "noul",
+            "instructions": (
+                "The target word is used in the sentence (including valid separable forms such as "
+                "见面 -> 见了个面) with the correct part of speech, meaning, and context."
+            ),
+        },
+    }
+
+
+def get_writing_explanation_system_prompt(lang="zh"):
+    lang_name = "tiếng Trung (giản thể)"
+    return f"""Bạn là giáo viên ngôn ngữ tận tâm. Hãy giải thích ngắn gọn, rõ ràng lỗi sai trong câu {lang_name} mà học sinh vừa viết và đưa ra một câu sửa lại chuẩn xác, tự nhiên.
+Chỉ trả về một đối tượng JSON hợp lệ duy nhất, không kèm bất kỳ văn bản giải thích hoặc ký tự markdown ```json nào khác:
+
+{{
+  "feedback": "Giải thích chi tiết, dễ hiểu bằng tiếng Việt về các lỗi cụ thể (chính tả, chữ Hán, ngữ pháp, cách dùng từ mục tiêu) hoặc cách diễn đạt tự nhiên hơn.",
+  "suggestion": "Câu gợi ý viết lại chuẩn xác hơn bằng {lang_name}."
+}}
+"""
+
+
+def get_writing_explanation_prompt(sentence, target_word, lang="zh", weak_criteria=None):
+    lang_name = "tiếng Trung (giản thể)"
+    prompt = (
+        f"Từ vựng mục tiêu: '{target_word}'. Ngôn ngữ: '{lang_name}'. "
+        f"Câu của học sinh viết: '{sentence}'."
+    )
+    if weak_criteria:
+        prompt += f" Các tiêu chí bị đánh giá chưa đạt: {', '.join(weak_criteria)}."
+    return prompt
+
