@@ -244,24 +244,52 @@ def check_writing_task(self, sentence, target_word, lang, user_id=None, cost=0, 
     try:
         from apps.core_shared.ai_client import get_genai_client, get_gemini_model_name
         from google.genai import errors
-
-        client = get_genai_client()
-        prompt = get_writing_prompt(sentence, target_word, lang)
-        
-        response = client.models.generate_content(
-            model=get_gemini_model_name(),
-            contents=prompt,
-            config={
-                'system_instruction': get_writing_check_system_prompt(lang),
-                'response_mime_type': 'application/json'
-            }
+        from .decision_client import (
+            FALLBACK_SOURCE,
+            MAX_DECISION_ATTEMPTS,
+            evaluate_writing_with_retries,
         )
 
-        raw_text = response.text
-        cleaned_text = clean_json_string(raw_text)
-        logger.info(f"Writing check result: {cleaned_text}")
-        
-        result_data = json.loads(cleaned_text)
+        decision_eval = None
+        try:
+            decision_eval = evaluate_writing_with_retries(
+                sentence=sentence,
+                target_word=target_word,
+                max_attempts=MAX_DECISION_ATTEMPTS,
+            )
+            logger.info(
+                f"Decision evaluation for task_id={writing_task_id}: "
+                f"score={decision_eval.score}, weak={decision_eval.weak_criteria}"
+            )
+        except Exception as decision_err:
+            logger.warning(
+                f"gemini-decision-2 failed after {MAX_DECISION_ATTEMPTS} attempts for "
+                f"task_id={writing_task_id}, falling back to generative model: {decision_err}"
+            )
+
+        if decision_eval is not None:
+            result_data = decision_eval.result_data
+        else:
+            client = get_genai_client()
+            prompt = get_writing_prompt(sentence, target_word, lang)
+
+            response = client.models.generate_content(
+                model=get_gemini_model_name(),
+                contents=prompt,
+                config={
+                    'system_instruction': get_writing_check_system_prompt(lang),
+                    'response_mime_type': 'application/json'
+                }
+            )
+
+            raw_text = response.text
+            cleaned_text = clean_json_string(raw_text)
+            logger.info(f"Writing check result: {cleaned_text}")
+
+            result_data = json.loads(cleaned_text)
+            result_data["needs_explanation"] = False
+            result_data["explanation_loaded"] = True
+            result_data["evaluation_source"] = FALLBACK_SOURCE
 
         if writing_task_id:
             try:
