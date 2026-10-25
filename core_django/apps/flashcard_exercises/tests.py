@@ -354,6 +354,7 @@ class WritingDecisionEvaluationTests(TestCase):
     @patch("apps.flashcard_exercises.decision_client.time.sleep")
     @patch("apps.flashcard_exercises.decision_client.evaluate_writing_with_decision_api")
     def test_evaluate_writing_retries_before_raising(self, mock_api, mock_sleep):
+        import os
         from apps.flashcard_exercises.decision_client import (
             DecisionAPIError,
             MAX_DECISION_ATTEMPTS,
@@ -361,10 +362,31 @@ class WritingDecisionEvaluationTests(TestCase):
         )
 
         mock_api.side_effect = DecisionAPIError("HTTP 429")
-        with self.assertRaises(DecisionAPIError):
-            evaluate_writing_with_retries("我明天去学校。", "去", max_attempts=MAX_DECISION_ATTEMPTS)
+        with patch.dict(os.environ, {"GEMINI_DECISION_LOCATION": "eu,us,global", "GOOGLE_CLOUD_PROJECT": "proj"}):
+            with self.assertRaises(DecisionAPIError):
+                evaluate_writing_with_retries("我明天去学校。", "去", max_attempts=MAX_DECISION_ATTEMPTS)
 
-        self.assertEqual(mock_api.call_count, 3)
+        called_locations = [call.kwargs["location"] for call in mock_api.call_args_list]
+        self.assertEqual(called_locations, ["eu", "us", "global"])
+        self.assertEqual(mock_sleep.call_count, 0)
+
+    @patch("apps.flashcard_exercises.decision_client.time.sleep")
+    @patch("apps.flashcard_exercises.decision_client.evaluate_writing_with_decision_api")
+    def test_evaluate_writing_sleeps_when_single_location_retries(self, mock_api, mock_sleep):
+        import os
+        from apps.flashcard_exercises.decision_client import (
+            DecisionAPIError,
+            MAX_DECISION_ATTEMPTS,
+            evaluate_writing_with_retries,
+        )
+
+        mock_api.side_effect = DecisionAPIError("HTTP 429")
+        with patch.dict(os.environ, {"GEMINI_DECISION_LOCATION": "global", "GOOGLE_CLOUD_PROJECT": "proj"}):
+            with self.assertRaises(DecisionAPIError):
+                evaluate_writing_with_retries("我明天去学校。", "去", max_attempts=MAX_DECISION_ATTEMPTS)
+
+        called_locations = [call.kwargs["location"] for call in mock_api.call_args_list]
+        self.assertEqual(called_locations, ["global", "global", "global"])
         self.assertEqual(mock_sleep.call_count, 2)
 
     @patch("apps.core_shared.ai_client.get_genai_client")

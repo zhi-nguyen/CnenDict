@@ -25,10 +25,16 @@ DECISION_API_VERSION_ENV = "GEMINI_DECISION_API_VERSION"
 DECISION_BASE_HOST_ENV = "GEMINI_DECISION_BASE_HOST"
 
 DEFAULT_DECISION_MODEL = "gemini-decision-2"
-DEFAULT_DECISION_LOCATION = "global"
+DEFAULT_DECISION_LOCATIONS = "eu,us,global"
 DEFAULT_DECISION_API_VERSION = "v1beta1"
 DEFAULT_DECISION_BASE_HOST = "aiplatform.googleapis.com"
 CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+
+MULTI_REGION_HOST_MAP: Dict[str, str] = {
+    "global": "aiplatform.googleapis.com",
+    "us": "aiplatform.us.rep.googleapis.com",
+    "eu": "aiplatform.eu.rep.googleapis.com",
+}
 
 REQUEST_TIMEOUT_SECONDS = 10.0
 MAX_DECISION_ATTEMPTS = 3
@@ -72,7 +78,26 @@ class WritingDecisionEvaluation:
     result_data: Dict[str, Any]
 
 
-def _get_decision_config() -> tuple[str, str, str, str, str]:
+def _parse_locations(raw_locations: str) -> List[str]:
+    """Parse comma-separated locations while preserving order and deduplicating."""
+    parsed: List[str] = []
+    for item in raw_locations.split(","):
+        loc = item.strip().lower()
+        if loc and loc not in parsed:
+            parsed.append(loc)
+    return parsed or _parse_locations(DEFAULT_DECISION_LOCATIONS)
+
+
+def _resolve_decision_host(location: str, configured_base_host: str) -> str:
+    """Map global/multi-region location names to their Vertex AI Decisions endpoint host."""
+    if location in MULTI_REGION_HOST_MAP:
+        if location == "global" and configured_base_host:
+            return configured_base_host
+        return MULTI_REGION_HOST_MAP[location]
+    return f"{location}-{configured_base_host}"
+
+
+def _get_decision_config() -> tuple[str, str, List[str], str, str]:
     project_id = os.environ.get(CLOUD_PROJECT_ENV, "").strip()
     if not project_id:
         try:
@@ -84,7 +109,8 @@ def _get_decision_config() -> tuple[str, str, str, str, str]:
         raise DecisionAPIError(f"Missing required environment variable: {CLOUD_PROJECT_ENV}")
 
     model = os.environ.get(DECISION_MODEL_ENV, DEFAULT_DECISION_MODEL).strip() or DEFAULT_DECISION_MODEL
-    location = os.environ.get(DECISION_LOCATION_ENV, DEFAULT_DECISION_LOCATION).strip() or DEFAULT_DECISION_LOCATION
+    raw_locations = os.environ.get(DECISION_LOCATION_ENV, DEFAULT_DECISION_LOCATIONS).strip()
+    locations = _parse_locations(raw_locations or DEFAULT_DECISION_LOCATIONS)
     api_version = (
         os.environ.get(DECISION_API_VERSION_ENV, DEFAULT_DECISION_API_VERSION).strip()
         or DEFAULT_DECISION_API_VERSION
@@ -93,7 +119,7 @@ def _get_decision_config() -> tuple[str, str, str, str, str]:
         os.environ.get(DECISION_BASE_HOST_ENV, DEFAULT_DECISION_BASE_HOST).strip()
         or DEFAULT_DECISION_BASE_HOST
     )
-    return project_id, model, location, api_version, base_host
+    return project_id, model, locations, api_version, base_host
 
 
 def _get_access_token() -> str:
@@ -171,11 +197,14 @@ def evaluate_writing_with_decision_api(
     sentence: str,
     target_word: str,
     timeout_seconds: float = REQUEST_TIMEOUT_SECONDS,
+    location: Optional[str] = None,
 ) -> WritingDecisionEvaluation:
     """Call gemini-decision-2 on Vertex AI and return the evaluated result."""
-    project_id, model, location, api_version, base_host = _get_decision_config()
+    project_id, model, locations, api_version, base_host = _get_decision_config()
+    target_location = (location or locations[0]).strip().lower()
+    host = _resolve_decision_host(target_location, base_host)
     access_token = _get_access_token()
-    url = f"https://{base_host}/{api_version}/projects/{project_id}/locations/{location}/decisions"
+    url = f"https://{host}/{api_version}/projects/{project_id}/locations/{target_location}/decisions"
 
     payload = {
         "model": model,
@@ -192,21 +221,27 @@ def evaluate_writing_with_decision_api(
         with httpx.Client(timeout=timeout_seconds) as client:
             response = client.post(url, headers=headers, json=payload)
     except httpx.HTTPError as exc:
-        raise DecisionAPIError(f"HTTP error calling Decisions API: {exc}") from exc
+        raise DecisionAPIError(
+            f"[{target_location}] HTTP error calling Decisions API: {exc}"
+        ) from exc
 
     if response.status_code != 200:
         raise DecisionAPIError(
-            f"Decisions API returned HTTP {response.status_code}: {response.text[:300]}"
+            f"[{target_location}] Decisions API returned HTTP {response.status_code}: {response.text[:300]}"
         )
 
     try:
         data = response.json()
     except ValueError as exc:
-        raise DecisionAPIError(f"Invalid JSON from Decisions API: {exc}") from exc
+        raise DecisionAPIError(
+            f"[{target_location}] Invalid JSON from Decisions API: {exc}"
+        ) from exc
 
     answers: Optional[Dict[str, Any]] = data.get("answers") if isinstance(data, dict) else None
     if not isinstance(answers, dict):
-        raise DecisionAPIError("Decisions API response missing 'answers' object")
+        raise DecisionAPIError(
+            f"[{target_location}] Decisions API response missing 'answers' object"
+        )
 
     return score_decision_answers(answers, model_name=model)
 
@@ -218,24 +253,38 @@ def evaluate_writing_with_retries(
     retry_delay_seconds: float = DECISION_RETRY_DELAY_SECONDS,
     timeout_seconds: float = REQUEST_TIMEOUT_SECONDS,
 ) -> WritingDecisionEvaluation:
-    """Retry gemini-decision-2 up to max_attempts times before raising DecisionAPIError."""
+    """Retry gemini-decision-2 across configured locations before raising DecisionAPIError."""
     if max_attempts < 1:
         raise ValueError("max_attempts must be at least 1")
 
+    _, _, locations, _, _ = _get_decision_config()
+    total_attempts = max(max_attempts, len(locations))
     last_error: Optional[Exception] = None
-    for attempt in range(1, max_attempts + 1):
+
+    for attempt in range(1, total_attempts + 1):
+        current_location = locations[(attempt - 1) % len(locations)]
         try:
             return evaluate_writing_with_decision_api(
                 sentence=sentence,
                 target_word=target_word,
                 timeout_seconds=timeout_seconds,
+                location=current_location,
             )
         except DecisionAPIError as exc:
             last_error = exc
             logger.warning(
-                f"gemini-decision-2 attempt {attempt}/{max_attempts} failed: {exc}"
+                f"gemini-decision-2 attempt {attempt}/{total_attempts} "
+                f"(location={current_location}) failed: {exc}"
             )
-            if attempt < max_attempts and retry_delay_seconds > 0:
+            next_location = (
+                locations[attempt % len(locations)] if attempt < total_attempts else None
+            )
+            # Only sleep when retrying the exact same region pool; switch regions immediately.
+            if (
+                next_location is not None
+                and next_location == current_location
+                and retry_delay_seconds > 0
+            ):
                 time.sleep(retry_delay_seconds * attempt)
 
     assert last_error is not None
