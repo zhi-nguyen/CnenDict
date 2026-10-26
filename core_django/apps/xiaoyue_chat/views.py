@@ -138,7 +138,7 @@ class XiaoyueChatSendView(APIView):
             "user_level": persona_obj.user_level,
             "user_honorific": persona_obj.user_honorific,
             "agent_self_ref": persona_obj.agent_self_ref,
-            "relation_choice": persona_obj.relation_type,
+            "relation_type": persona_obj.relation_type,
             "joy_sensitivity": persona_obj.joy_sensitivity,
             "joy_decay_rate": persona_obj.joy_decay_rate,
             "sad_sensitivity": persona_obj.sad_sensitivity,

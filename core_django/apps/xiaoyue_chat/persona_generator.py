@@ -8,14 +8,6 @@ NAMES_POOL = {
             "映雪", "飞鸢", "晓霜", "蝶舞", "凤铃", "兰溪", "月影", "寒烟", "翠微", "沐风",
             "含烟", "听雨", "霓裳", "琉璃", "锦瑟", "瑶琴", "飘雪", "凝香", "玲珑", "青萝",
             "暮烟", "丹青", "落霞", "明珠", "幻蝶"
-        ],
-        "en": [
-            "Xiaoyue", "Xue'er", "Mengyao", "Ling'er", "Yutong", "Shiting", "Ruolan", "Zhiruo",
-            "Wanting", "Ziyan", "Bingning", "Muqing", "Yazhi", "Xiujuan", "Qiushui", "Lingshuang",
-            "Biyao", "Yunshang", "Suxin", "Qinghe", "Yingxue", "Feiyuan", "Xiaoshuang", "Diewu",
-            "Fengling", "Lanxi", "Yueying", "Hanyan", "Cuiwei", "Mufeng", "Hanyan", "Tingyu",
-            "Nichang", "Liuli", "Jinse", "Yaoqin", "Piaoxue", "Ningxiang", "Linglong", "Qingluo",
-            "Muyan", "Danqing", "Luoxia", "Mingzhu", "Huandie"
         ]
     },
     "modern": {
@@ -24,13 +16,6 @@ NAMES_POOL = {
             "慧敏", "佳颖", "丽芳", "雪梅", "梦凡", "雨晴", "心怡", "若萱", "诗涵", "子萱",
             "可馨", "梓涵", "雨桐", "语嫣", "紫萱", "筱筱", "婉如", "琳琳", "思韵", "悦然",
             "芷柔", "梦洁", "雅琪", "小蝶", "诗雨", "安琪", "嘉怡", "文静", "亦菲", "瑞雪"
-        ],
-        "en": [
-            "Sarah", "Emily", "Chloe", "Jessica", "Grace", "Olivia", "Sophia", "Isabella",
-            "Emma", "Ava", "Lily", "Mia", "Zoe", "Amelia", "Charlotte", "Harper", "Ella",
-            "Aria", "Scarlett", "Luna", "Penelope", "Layla", "Riley", "Nora", "Hazel",
-            "Aurora", "Savannah", "Audrey", "Claire", "Stella", "Natalie", "Violet", "Hannah",
-            "Leah", "Lucy", "Eleanor", "Maya", "Paisley", "Evelyn", "Willow"
         ]
     },
     "academic": {
@@ -44,19 +29,6 @@ NAMES_POOL = {
                 "薇薇", "雨娇", "小云", "思琪", "欣怡", "佳琪", "小雨", "雪怡", "静秋",
                 "心语", "若曦", "梓萱", "诗韵", "雅婷", "芷晴", "悦心", "梦琪", "语桐",
                 "可欣", "灵犀", "书瑶", "芳菲", "晓晨", "念慈"
-            ]
-        },
-        "en": {
-            "professor": [
-                "Professor Helen", "Professor Vance", "Professor Emily", "Professor Grace",
-                "Professor Charlotte", "Professor Sarah", "Professor Diana", "Professor Margaret",
-                "Professor Catherine", "Professor Victoria", "Professor Eleanor", "Professor Audrey",
-                "Professor Irene", "Professor Sylvia", "Professor Beatrice", "Professor Rosalind"
-            ],
-            "classmate": [
-                "Jane", "Emily", "Chloe", "Sarah", "Grace", "Olivia", "Lily", "Ava",
-                "Rachel", "Monica", "Phoebe", "Alice", "Diana", "Julia", "Clara", "Iris",
-                "Fiona", "Vera", "Nina", "Tessa"
             ]
         }
     }
@@ -169,35 +141,20 @@ def generate_random_persona(user_name: str, gender: str, birth_year: int, contex
         agent_name = random.choice(NAMES_POOL["academic"][name_lang][relation_type])
     elif context_setting == "wuxia" and relation_type == "master":
         # Wuxia master specific names - default to append "仙子" or "圣女"
-        master_bases = {
-            "zh": [
-                "玉清", "缈然", "静虚", "瑶华", "紫霄", "太寒", "广寒", "清漪",
-                "素灵", "凌云", "碧落", "瑶池", "玄霜", "紫微", "青鸾", "霜华",
-                "天瑶", "云梦", "月华", "星河", "凤仪", "莲心", "冰魄", "寒玉"
-            ],
-            "en": [
-                "Yuqing", "Miaoran", "Jingxu", "Yaohua", "Zixiao", "Taihan", "Guanghan", "Qingyi",
-                "Suling", "Lingyun", "Biluo", "Yaochi", "Xuanshuang", "Ziwei", "Qingluan", "Shuanghua",
-                "Tianyao", "Yunmeng", "Yuehua", "Xinghe", "Fengyi", "Lianxin", "Bingpo", "Hanyu"
-            ]
-        }
-        base_name = random.choice(master_bases[name_lang])
-        if name_lang == "zh":
-            suffix = random.choice(["仙子", "圣女"])
-            agent_name = base_name + suffix
-        else:
-            prefix = random.choice(["Fairy", "Saintess"])
-            agent_name = f"{prefix} {base_name}"
+        master_bases = [
+            "玉清", "缈然", "静虚", "瑶华", "紫霄", "太寒", "广寒", "清漪",
+            "素灵", "凌云", "碧落", "瑶池", "玄霜", "紫微", "青鸾", "霜华",
+            "天瑶", "云梦", "月华", "星河", "凤仪", "莲心", "冰魄", "寒玉"
+        ]
+        base_name = random.choice(master_bases)
+        suffix = random.choice(["仙子", "圣女"])
+        agent_name = base_name + suffix
     else:
         agent_name = random.choice(NAMES_POOL[context_setting][name_lang])
-        # Wuxia peer roles - randomly append "仙子" or "Saintess/Fairy" (e.g., 25% chance)
+        # Wuxia peer roles - randomly append "仙子" or "圣女" (25% chance)
         if context_setting == "wuxia" and random.random() < 0.25:
-            if name_lang == "zh":
-                suffix = random.choice(["仙子", "圣女"])
-                agent_name = agent_name + suffix
-            else:
-                prefix = random.choice(["Fairy", "Saintess"])
-                agent_name = f"{prefix} {agent_name}"
+            suffix = random.choice(["仙子", "圣女"])
+            agent_name = agent_name + suffix
         
     # 4. Random Birth Year
     is_older_role = (

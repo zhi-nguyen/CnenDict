@@ -1,5 +1,5 @@
 """
-System prompts and configurations for the Chinese & English Tutor AI Agent.
+System prompts and configurations for the Chinese Tutor AI Agent.
 Stitches core system prompt and dynamic contexts (Wuxia, Modern, Academic).
 """
 
@@ -93,25 +93,15 @@ def get_system_instruction(
     protocol = ""
     examples = ""
     
-    if learning_language == "zh":
-        if context_setting == "wuxia":
-            protocol = ROLE_PROTOCOLS_WUXIA.get(role_key, ROLE_PROTOCOLS_WUXIA.get("Sư huynh", ""))
-            examples = ROLE_EXAMPLES_WUXIA.get(role_key, ROLE_EXAMPLES_WUXIA.get("Sư huynh", ""))
-        elif context_setting == "modern":
-            protocol = ROLE_PROTOCOLS_MODERN["zh"].get(role_key, ROLE_PROTOCOLS_MODERN["zh"].get("Đồng nghiệp", ""))
-            examples = ROLE_EXAMPLES_MODERN["zh"].get(role_key, ROLE_EXAMPLES_MODERN["zh"].get("Đồng nghiệp", ""))
-        elif context_setting == "academic":
-            protocol = ROLE_PROTOCOLS_ACADEMIC["zh"].get(role_key, ROLE_PROTOCOLS_ACADEMIC["zh"].get("Nghiên cứu sinh", ""))
-            examples = ROLE_EXAMPLES_ACADEMIC["zh"].get(role_key, ROLE_EXAMPLES_ACADEMIC["zh"].get("Nghiên cứu sinh", ""))
-    elif learning_language == "en":
-        # Force modern or academic (wuxia not supported for English)
-        actual_context = "modern" if context_setting == "wuxia" else context_setting
-        if actual_context == "modern":
-            protocol = ROLE_PROTOCOLS_MODERN["en"].get(role_key, ROLE_PROTOCOLS_MODERN["en"].get("Đồng nghiệp", ""))
-            examples = ROLE_EXAMPLES_MODERN["en"].get(role_key, ROLE_EXAMPLES_MODERN["en"].get("Đồng nghiệp", ""))
-        elif actual_context == "academic":
-            protocol = ROLE_PROTOCOLS_ACADEMIC["en"].get(role_key, ROLE_PROTOCOLS_ACADEMIC["en"].get("Nghiên cứu sinh", ""))
-            examples = ROLE_EXAMPLES_ACADEMIC["en"].get(role_key, ROLE_EXAMPLES_ACADEMIC["en"].get("Nghiên cứu sinh", ""))
+    if context_setting == "wuxia":
+        protocol = ROLE_PROTOCOLS_WUXIA.get(role_key, ROLE_PROTOCOLS_WUXIA.get("Sư huynh", ""))
+        examples = ROLE_EXAMPLES_WUXIA.get(role_key, ROLE_EXAMPLES_WUXIA.get("Sư huynh", ""))
+    elif context_setting == "modern":
+        protocol = ROLE_PROTOCOLS_MODERN["zh"].get(role_key, ROLE_PROTOCOLS_MODERN["zh"].get("Đồng nghiệp", ""))
+        examples = ROLE_EXAMPLES_MODERN["zh"].get(role_key, ROLE_EXAMPLES_MODERN["zh"].get("Đồng nghiệp", ""))
+    elif context_setting == "academic":
+        protocol = ROLE_PROTOCOLS_ACADEMIC["zh"].get(role_key, ROLE_PROTOCOLS_ACADEMIC["zh"].get("Nghiên cứu sinh", ""))
+        examples = ROLE_EXAMPLES_ACADEMIC["zh"].get(role_key, ROLE_EXAMPLES_ACADEMIC["zh"].get("Nghiên cứu sinh", ""))
             
     if protocol:
         formatted_protocol = protocol.format(
