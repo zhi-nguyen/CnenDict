@@ -180,7 +180,7 @@ class SePayPaymentService:
                     ws_notify(
                         user_id=str(order.user.id),
                         event_type="wallet_update",
-                        title=f"Đã nạp thành công {order.coin_amount} {'Linh Thạch' if order.lang == 'zh' else 'Coin'}.",
+                        title=f"Đã nạp thành công {order.coin_amount} Linh Thạch.",
                         payload={
                             "order_id": str(order.id),
                             "status": "PAID",

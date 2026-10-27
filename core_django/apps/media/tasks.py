@@ -29,7 +29,7 @@ def _resolve_image_prompt(word_id, lang, word):
     try:
         first_example = word.examples.first() if hasattr(word, 'examples') else None
         if first_example:
-            concept_description = getattr(first_example, 'vietnamese', '') or getattr(first_example, 'english', '') or getattr(first_example, 'chinese', '')
+            concept_description = getattr(first_example, 'vietnamese', '') or getattr(first_example, 'chinese', '')
             concept_description = concept_description.strip()
     except Exception as e:
         logger.warning(f"Error fetching examples for word_id={word_id}: {e}")
