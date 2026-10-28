@@ -232,11 +232,10 @@ def process_chat_exp(self, payload: dict) -> dict:
             from core_project.ws_utils import ws_notify
             net_change = exp_amount
             event_type = 'exp_gain' if net_change > 0 else 'exp_deduct'
-            lang_label = 'tiếng Trung' if lang == 'zh' else 'tiếng Anh'
             if net_change > 0:
-                title = f"Nhận được +{net_change} EXP {lang_label}"
+                title = f"Nhận được +{net_change} EXP tiếng Trung"
             else:
-                title = f"Bị trừ {abs(net_change)} EXP {lang_label}"
+                title = f"Bị trừ {abs(net_change)} EXP tiếng Trung"
             
             ws_notify(
                 user_id=user_id,

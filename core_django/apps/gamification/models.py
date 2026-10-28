@@ -71,8 +71,7 @@ class CoinWallet(models.Model):
         return self.paid_balance + self.free_balance
 
     def __str__(self):
-        label = "Linh Thạch" if self.lang == "zh" else "Coin"
-        return f"{self.user.username} - {label}: paid={self.paid_balance}, free={self.free_balance}"
+        return f"{self.user.username} - Linh Thạch: paid={self.paid_balance}, free={self.free_balance}"
 
 
 class CoinTransaction(models.Model):
