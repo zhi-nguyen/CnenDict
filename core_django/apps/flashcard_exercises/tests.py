@@ -106,12 +106,15 @@ class CheckWritingViewTests(TestCase):
         self.assertTrue(len(response.data["task_id"]) > 0)
         mock_task.assert_called_once()
 
-    @patch('apps.flashcard_exercises.tasks.requests.get')
+    @patch('apps.media.services.tts_service.synthesize_tts_bytes', return_value=b'fake-mp3-bytes')
+    @patch('apps.media.services.tts_service.resolve_voice', return_value='zh-CN-XiaoxiaoNeural')
     @patch('apps.flashcard_exercises.tasks.default_storage.exists')
     @patch('apps.flashcard_exercises.tasks.default_storage.save')
     @patch('apps.flashcard_exercises.tasks.default_storage.url')
     @patch('apps.core_shared.ai_client.get_genai_client')
-    def test_generate_exercises_task_triggers_tts(self, mock_get_genai, mock_url, mock_save, mock_exists, mock_http_get):
+    def test_generate_exercises_task_triggers_tts(
+        self, mock_get_genai, mock_url, mock_save, mock_exists, mock_resolve_voice, mock_synthesize
+    ):
         """Verify that generate_exercises_task triggers Vertex AI and TTS generation for the listening sentence."""
         import json
         from unittest.mock import MagicMock
@@ -144,7 +147,6 @@ class CheckWritingViewTests(TestCase):
 
         # Mock TTS storage and service calls
         mock_exists.return_value = False
-        mock_http_get.return_value = MagicMock(status_code=200, content=b"fake-mp3-bytes")
         mock_save.return_value = "flashcard_audio/fake_hash.mp3"
         mock_url.return_value = "/media/flashcard_audio/fake_hash.mp3"
 
@@ -163,8 +165,13 @@ class CheckWritingViewTests(TestCase):
         db_listening = FlashcardExercise.objects.get(id=result["listening"]["id"])
         self.assertEqual(db_listening.audio_url, "/media/flashcard_audio/fake_hash.mp3")
         
-        # Verify requests.get was called to generate TTS
-        mock_http_get.assert_called_once()
+        # Verify in-process TTS was called for the listening sentence
+        mock_resolve_voice.assert_called_once_with(lang="zh")
+        mock_synthesize.assert_called_once_with(
+            text="今天学习中文。",
+            lang="zh",
+            voice="zh-CN-XiaoxiaoNeural",
+        )
 
     def test_check_writing_view_rejects_non_zh_lang(self):
         """Verify that CheckWritingView returns 400 Bad Request when lang is not 'zh'."""
@@ -434,12 +441,19 @@ class WritingDecisionEvaluationTests(TestCase):
 
     @patch("apps.flashcard_exercises.services.generate_writing_explanation")
     def test_explain_writing_view_returns_explanation_without_task_id(self, mock_explain):
+        user = User.objects.create_user(
+            username="explain_user",
+            email="explain@example.com",
+            password="testpassword",
+        )
+        client = APIClient()
+        client.force_authenticate(user=user)
         mock_explain.return_value = {
             "feedback": "Dùng nhầm 在 thay vì 再.",
             "suggestion": "我明天再去学校看书。",
         }
         url = reverse("explain_writing")
-        response = self.client.post(
+        response = client.post(
             url,
             {"sentence": "我明天在去学校看书。", "target_word": "去", "lang": "zh"},
             format="json",
