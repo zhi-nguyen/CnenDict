@@ -104,6 +104,12 @@ coverage/
   
 # ── Temporary Test Scripts & Outputs ──  
 test*.py  
+!core_django/apps/exams/tests.py
+!core_django/apps/flashcard_exercises/tests.py
+!core_django/apps/leaderboard/tests.py
+!core_django/apps/media/tests.py
+!core_django/apps/subscriptions/tests.py
+!core_django/apps/xiaoyue_chat/tests.py
 output*.txt  
 core_django/test*.py  
 core_django/hsk_data/ 
