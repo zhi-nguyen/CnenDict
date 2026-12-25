@@ -59,7 +59,7 @@ class ZhWordSearchView(generics.ListAPIView):
                         if not match and cleaned_for_search and len(cleaned_for_search) > 4:
                             match = ZhExample.objects.filter(chinese__icontains=cleaned_for_search).first()
                     else:
-                        # For Latin/Vietnamese/English queries
+                        # Latin, Vietnamese, pinyin, or Hán Việt query
                         match = ZhExample.objects.filter(vietnamese__icontains=cleaned_for_search).first()
                     
                     if match:
@@ -75,7 +75,7 @@ class ZhWordSearchView(generics.ListAPIView):
                     has_exact_word = ZhWord.objects.filter(Q(word=cleaned_for_search) | Q(traditional=cleaned_for_search)).exists()
                     has_data = has_exact_word or (exact_example is not None)
                 else:
-                    # For English/Pinyin, check exact pinyin or translation_vi startswith (fast indexed scan)
+                    # Exact pinyin or translation_vi prefix uses fast indexed scan
                     q_clean_lower = cleaned_for_search.lower()
                     has_exact_pinyin = ZhWord.objects.filter(Q(pinyin=q_clean_lower) | Q(toneless_pinyin=q_clean_lower)).exists()
                     if has_exact_pinyin:
@@ -147,13 +147,11 @@ class ZhWordSearchView(generics.ListAPIView):
         query = self.request.query_params.get('q', '').strip()
         hsk = self.request.query_params.get('hsk', '').strip()
         
-        # Base Queryset with prefetch to solve N+1 Problem
         queryset = ZhWord.objects.prefetch_related('examples')
         
         if hsk:
             queryset = queryset.filter(hsk_level=hsk)
             
-        # Clean query: strip Chinese and English punctuation
         cleaned_query = re.sub(r'[。，、！？. , ! ? : ： ; ； ( ) （ ） \[ \] { } “ ” ‘ ’ \' "]+', ' ', query).strip()
             
         if not cleaned_query:
@@ -169,9 +167,7 @@ class ZhWordSearchView(generics.ListAPIView):
         q_lower = cleaned_query.lower()
         is_chinese = any(is_chinese_char(c) for c in cleaned_query)
 
-        # --- Pre-filtering optimization based on language ---
         if is_chinese:
-            # 1. Chinese Query Flow
             filter_q = Q(word__exact=cleaned_query) | Q(traditional__exact=cleaned_query) | \
                        Q(word__startswith=cleaned_query) | Q(traditional__startswith=cleaned_query)
             
@@ -187,17 +183,6 @@ class ZhWordSearchView(generics.ListAPIView):
                 )
                 if example_word_ids:
                     filter_q |= Q(id__in=example_word_ids)
-
-            # Generate substrings of query for fast word_idx match
-            # substrings = []
-            # for i in range(len(cleaned_query)):
-            #     for j in range(i + 2, len(cleaned_query) + 1):
-            #         sub = cleaned_query[i:j].strip()
-            #         if sub and len(sub) >= 2:
-            #             substrings.append(sub)
-            # substrings = list(set(substrings))
-            # if substrings:
-            #     filter_q |= Q(word__in=substrings)
                 
             queryset = queryset.filter(filter_q)
             if len(cleaned_query) > 2:
@@ -227,7 +212,7 @@ class ZhWordSearchView(generics.ListAPIView):
                 )
             )
         else:
-            # 2. Latin (Vietnamese, English, Pinyin, Hán Việt) Query Flow
+            # Latin (Vietnamese, pinyin, Hán Việt) query flow
             filter_q = Q(toneless_pinyin__iexact=q_lower) | Q(pinyin__iexact=q_lower) | \
                        Q(toneless_pinyin__istartswith=q_lower) | Q(pinyin__istartswith=q_lower)
             

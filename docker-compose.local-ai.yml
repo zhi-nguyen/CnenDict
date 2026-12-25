@@ -1,21 +1,9 @@
 version: "3.8"
 
-# ══════════════════════════════════════════════════════════════
-#  XiaoYueDict — Local AI Services Stack
-#  Runs ONLY ai-service-zh on local GPU machine.
-#  Cloud VPS connects via private IP tunnel (Tailscale/ZeroTier).
-#
-#  Local IP:  100.127.227.6
-#  VPS IP:    100.92.141.97
-#
-#  Usage:
-#    docker compose -f docker-compose.local-ai.yml up -d
-# ══════════════════════════════════════════════════════════════
+# Local AI stack: runs ai-service-zh on local GPU machine (accessed via private IP tunnel).
+# Usage: docker compose -f docker-compose.local-ai.yml up -d
 
 services:
-  # ══════════════════════════════════════════════════════════
-  #  AI SERVICE — CHINESE — 2 CPU / 6 GB RAM
-  # ══════════════════════════════════════════════════════════
   ai-service-zh:
     build:
       context: ./ai_service_zh

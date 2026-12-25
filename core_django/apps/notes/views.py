@@ -30,8 +30,6 @@ from .serializers import (
 )
 
 
-# ─── Notebook Views ─────────────────────────────────────────────
-
 class NotebookListCreateView(APIView):
     """
     GET  /api/v1/notes/notebooks/          → Danh sách sổ tay
@@ -95,8 +93,6 @@ class NotebookDetailView(APIView):
         notebook.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-
-# ─── Word Views ─────────────────────────────────────────────────
 
 class WordPagination(PageNumberPagination):
     page_size = 50
@@ -228,8 +224,6 @@ class WordDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-# ─── Dictionary Lookup (Tra từ) ────────────────────────────────
-
 class DictionaryLookupView(APIView):
     """
     GET /api/v1/notes/lookup/?q=你好
@@ -245,8 +239,6 @@ class DictionaryLookupView(APIView):
                 {'error': 'Query parameter "q" is required.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        # Tìm từ đã có trong các sổ của người dùng này
         existing_words = Word.objects.filter(notebook__user=request.user, vocabulary__iexact=query)
         existing_data = WordSerializer(existing_words, many=True).data
 
@@ -382,7 +374,6 @@ class NotebookExportPDFView(APIView):
             except ValueError:
                 cache.set(cache_key, current_count + 1, timeout=get_seconds_until_midnight())
 
-        # 3. Định dạng dữ liệu payload cho microservice
         words_data = []
         for w in words:
             meaning = w.meaning or ""
@@ -396,7 +387,7 @@ class NotebookExportPDFView(APIView):
                 "note": w.note or ""
             })
 
-        # Safe Options Sanitization (Data Sanitization & Parameter Overrides)
+        # Safe Options Sanitization
         get_param = lambda key, default: request.data.get(key, request.query_params.get(key, default))
         
         grid_color = get_param('grid_color', '#D32F2F')
@@ -411,7 +402,7 @@ class NotebookExportPDFView(APIView):
             "show_notes": show_notes,
         }
 
-        # Business Logic Guardrails (Khóa cứng cấu hình cho gói Free)
+        # Lock branding/cover options for Free tier
         if tier == 'Free':
             safe_options["show_cover"] = True
             safe_options["branding_name"] = "XiaoYue Dict"
@@ -845,7 +836,6 @@ class CloneSystemNotebookView(APIView):
         if not queryset.exists():
             return Response({"detail": "Sổ tay hệ thống trống hoặc không tìm thấy từ vựng."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Resolve notebook name
         if True:
             if key.startswith('hsk_'):
                 notebook_name = f"Từ vựng HSK {key.replace('hsk_', '')}"
@@ -870,7 +860,6 @@ class CloneSystemNotebookView(APIView):
             else:
                 notebook_name = "Sổ tay sao chép"
 
-        # Create new Notebook
         notebook = Notebook.objects.create(
             user=request.user,
             name=f"{notebook_name} (Sổ cá nhân)",
@@ -878,7 +867,6 @@ class CloneSystemNotebookView(APIView):
             lang=lang
         )
 
-        # Bulk create Word objects
         words_to_create = []
         for item in queryset:
             vocab = getattr(item, 'word', '') or getattr(item, 'vocabulary', '')
@@ -895,7 +883,6 @@ class CloneSystemNotebookView(APIView):
 
         Word.objects.bulk_create(words_to_create, batch_size=500)
 
-        # Return serialized notebook
         return Response(
             NotebookListSerializer(notebook).data,
             status=status.HTTP_201_CREATED

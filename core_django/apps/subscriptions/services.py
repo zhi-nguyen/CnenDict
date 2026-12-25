@@ -118,7 +118,7 @@ class SePayPaymentService:
         Returns:
             dict: {'success': True/False, 'message': str}
         """
-        # Chỉ xử lý giao dịch tiền vào (credit)
+        # Only process incoming credit transfers
         transfer_type = payload.get('transferType', '')
         if transfer_type != 'in':
             logger.info(f"Ignoring non-credit transaction: {transfer_type}")
@@ -129,13 +129,12 @@ class SePayPaymentService:
         transaction_id = str(payload.get('id', ''))
         reference_code = payload.get('referenceCode', '')
 
-        # Trích xuất order_code từ nội dung chuyển khoản
         order_code = self._extract_order_code(content)
         if not order_code:
             logger.warning(f"Could not extract order code from content: '{content}'")
             return {'success': True, 'message': 'No matching order code found'}
 
-        # Tìm và xử lý PaymentOrder/CoinPurchaseOrder trong transaction để dùng select_for_update()
+        # Row-level lock prevents duplicate webhook processing races
         with transaction.atomic():
             try:
                 order = PaymentOrder.objects.select_for_update().get(order_code=order_code)
@@ -149,19 +148,16 @@ class SePayPaymentService:
                     logger.warning(f"Order not found for order_code: {order_code}")
                     return {'success': True, 'message': 'Order not found'}
 
-            # Idempotency: nếu đã PAID rồi thì bỏ qua
             if order.status == 'PAID':
                 logger.info(f"Order {order_code} already paid, ignoring duplicate webhook")
                 return {'success': True, 'message': 'Already processed'}
 
-            # Kiểm tra hết hạn
             if order.is_expired:
                 logger.warning(f"Order {order_code} has expired")
                 order.status = 'EXPIRED'
                 order.save(update_fields=['status'])
                 return {'success': True, 'message': 'Order expired'}
 
-            # Kiểm tra số tiền khớp
             expected_amount = int(order.amount) if not is_coin_purchase else int(order.price)
             if int(amount) < expected_amount:
                 logger.warning(
@@ -170,7 +166,6 @@ class SePayPaymentService:
                 )
                 return {'success': True, 'message': 'Amount mismatch'}
 
-            # ─── Thanh toán hợp lệ ───
             order.status = 'PAID'
             order.paid_at = timezone.now()
             order.sepay_transaction_id = transaction_id
@@ -180,11 +175,9 @@ class SePayPaymentService:
             ])
 
             if is_coin_purchase:
-                # Cộng coin mua vào ví của User
                 from apps.gamification.coin_service import CoinService
                 CoinService.add_purchased_coins(order.user, order.lang, order.coin_amount, reference_id=str(order.id))
 
-                # Gửi thông báo
                 try:
                     from core_project.ws_utils import ws_notify
                     ws_notify(
@@ -202,10 +195,8 @@ class SePayPaymentService:
                 except Exception as e:
                     logger.error(f"Failed to send coin purchase WS notification: {e}")
             else:
-                # Nâng cấp subscription
                 self._upgrade_user_subscription(order)
 
-                # Kích hoạt thông báo Real-time
                 try:
                     from .tasks import notify_payment_success_task
                     notify_payment_success_task.delay(

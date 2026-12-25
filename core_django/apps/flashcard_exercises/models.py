@@ -9,8 +9,8 @@ class FlashcardExercise(models.Model):
     Lookup key: (word, lang, exercise_type)
     """
     EXERCISE_TYPES = [
-        ('reading', 'Reading Quiz'),      # Tab 2 - Đọc
-        ('listening', 'Listening Quiz'),   # Tab 3 - Nghe  
+        ('reading', 'Reading Quiz'),
+        ('listening', 'Listening Quiz'),
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -23,10 +23,8 @@ class FlashcardExercise(models.Model):
     )
     exercise_type = models.CharField(max_length=20, choices=EXERCISE_TYPES, verbose_name='Loại bài tập')
     
-    # JSON chứa nội dung bài tập
     content = models.JSONField(verbose_name='Nội dung bài tập')
     
-    # Audio URL cho tab Nghe (gen bởi tts_service)
     audio_url = models.URLField(blank=True, default='', verbose_name='Audio URL (Listening)')
     
     created_at = models.DateTimeField(auto_now_add=True)

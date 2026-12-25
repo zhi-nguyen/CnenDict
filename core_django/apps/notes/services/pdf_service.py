@@ -7,7 +7,6 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime
 from dataclasses import dataclass
 
-# ReportLab imports
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm, mm, inch
@@ -19,9 +18,6 @@ from reportlab.pdfgen import canvas
 
 logger = logging.getLogger(__name__)
 
-# ─────────────────────────────────────────────────────────────
-#  FONT CONFIGURATION & CACHING (Pedagogical SongTi)
-# ─────────────────────────────────────────────────────────────
 FONT_DIR = os.path.join(os.path.dirname(__file__), "fonts")
 FONT_PATH = os.path.join(FONT_DIR, "ZCOOLXiaoWei-Regular.ttf")
 FONT_NAME = "ZCOOLXiaoWei"
@@ -63,7 +59,6 @@ def register_chinese_font():
         except Exception as e:
             logger.error(f"Failed to download ZCOOL XiaoWei font: {e}. Trying fallback.")
             
-    # Register font if file exists
     if os.path.exists(FONT_PATH):
         try:
             pdfmetrics.registerFont(TTFont(FONT_NAME, FONT_PATH))
@@ -75,9 +70,6 @@ def register_chinese_font():
     logger.warning("No CJK font registered. Fallback to Helvetica.")
     return "Helvetica"
 
-# ─────────────────────────────────────────────────────────────
-#  VIETNAMESE FONT: Liberation Serif (metrically identical to Times New Roman)
-# ─────────────────────────────────────────────────────────────
 VN_FONT = "TimesVN"
 VN_FONT_BOLD = "TimesVN-Bold"
 VN_FONT_ITALIC = "TimesVN-Italic"

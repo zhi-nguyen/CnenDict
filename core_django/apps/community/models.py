@@ -2,21 +2,17 @@ import uuid
 from django.db import models
 from django.conf import settings
 
-# ═══════════════════════════════════════════
-#  MODULE 1: WORD COMMENT SYSTEM
-# ═══════════════════════════════════════════
-
 class WordComment(models.Model):
     """Bình luận trên 1 từ trong hệ thống dictionary (ZhWord)"""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='word_comments')
-    word_id = models.UUIDField(db_index=True)         # ID của ZhWord
+    word_id = models.UUIDField(db_index=True)
     lang = models.CharField(max_length=10, choices=[('zh', 'Chinese')], default='zh')
     content = models.TextField(max_length=500)
     upvotes = models.IntegerField(default=0)     # Denormalized count
     downvotes = models.IntegerField(default=0)   # Denormalized count
-    score = models.IntegerField(default=0, db_index=True)  # score = upvotes - downvotes
-    is_hidden = models.BooleanField(default=False)  # Bị ẩn khi bị >= 5 reports
+    score = models.IntegerField(default=0, db_index=True)
+    is_hidden = models.BooleanField(default=False)  # hidden when >= 5 unique reports
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -52,10 +48,6 @@ class WordCommentVote(models.Model):
         vote_label = "Up" if self.vote == 1 else "Down"
         return f"{self.user.username} {vote_label} voted on comment {self.comment.id}"
 
-
-# ═══════════════════════════════════════════
-#  MODULE 2: FORUM / POST SYSTEM
-# ═══════════════════════════════════════════
 
 class ForumPost(models.Model):
     """Bài đăng/topic trong diễn đàn cộng đồng"""
@@ -141,10 +133,6 @@ class PostBookmark(models.Model):
     def __str__(self):
         return f"{self.user.username} bookmarked post {self.post.id}"
 
-
-# ═══════════════════════════════════════════
-#  MODULE 3: COMMUNITY REPORT SYSTEM
-# ═══════════════════════════════════════════
 
 class CommunityReport(models.Model):
     """Báo cáo bài viết hoặc bình luận độc hại"""

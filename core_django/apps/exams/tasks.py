@@ -33,7 +33,6 @@ def process_exam_media_task(exam_id):
         logger.error(f"❌ Failed to initialize GCS client: {e}")
         return str(e)
 
-    # Dictionary to keep track of already uploaded local files to GCS URLs
     uploaded_files = {}
 
     def upload_to_gcs(local_path, target_blob_name, content_type=None):
@@ -54,10 +53,8 @@ def process_exam_media_task(exam_id):
             logger.error(f"❌ GCS upload failed for {local_path}: {err}")
             return None
 
-    # We will fetch and update URLs inside an atomic transaction
     try:
         with transaction.atomic():
-            # 1. Process Section Audios
             for sec in exam.sections.all():
                 url_path = sec.section_audio_url
                 if url_path and url_path.startswith(settings.MEDIA_URL):
@@ -70,12 +67,10 @@ def process_exam_media_task(exam_id):
                         sec.section_audio_url = new_url
                         sec.save(update_fields=['section_audio_url'])
 
-            # 2. Process Question Audios & Images
             for sec in exam.sections.all():
                 for q in sec.questions.all():
                     updated_fields = []
                     
-                    # Audio
                     audio_url = q.audio_url
                     if audio_url and audio_url.startswith(settings.MEDIA_URL):
                         relative_path = audio_url[len(settings.MEDIA_URL):]
@@ -86,14 +81,12 @@ def process_exam_media_task(exam_id):
                             q.audio_url = new_url
                             updated_fields.append('audio_url')
                             
-                    # Image
                     image_url = q.image_url
                     if image_url and image_url.startswith(settings.MEDIA_URL):
                         relative_path = image_url[len(settings.MEDIA_URL):]
                         local_path = os.path.join(settings.MEDIA_ROOT, relative_path)
                         
                         if os.path.exists(local_path):
-                            # Compress to WebP
                             webp_relative = os.path.splitext(relative_path)[0] + '.webp'
                             webp_local_path = os.path.join(settings.MEDIA_ROOT, webp_relative)
                             
@@ -107,7 +100,6 @@ def process_exam_media_task(exam_id):
                                     q.image_url = new_url
                                     updated_fields.append('image_url')
                                     
-                                # Clean up compressed webp temp file
                                 if os.path.exists(webp_local_path):
                                     os.remove(webp_local_path)
                             except Exception as img_err:
@@ -116,7 +108,6 @@ def process_exam_media_task(exam_id):
                     if updated_fields:
                         q.save(update_fields=updated_fields)
 
-            # 3. Process Option Images
             for sec in exam.sections.all():
                 for q in sec.questions.all():
                     for opt in q.options.all():
@@ -126,7 +117,6 @@ def process_exam_media_task(exam_id):
                             local_path = os.path.join(settings.MEDIA_ROOT, relative_path)
                             
                             if os.path.exists(local_path):
-                                # Compress to WebP
                                 webp_relative = os.path.splitext(relative_path)[0] + '.webp'
                                 webp_local_path = os.path.join(settings.MEDIA_ROOT, webp_relative)
                                 
@@ -140,13 +130,11 @@ def process_exam_media_task(exam_id):
                                         opt.image_url = new_url
                                         opt.save(update_fields=['image_url'])
                                         
-                                    # Clean up compressed webp temp file
                                     if os.path.exists(webp_local_path):
                                         os.remove(webp_local_path)
                                 except Exception as img_err:
                                     logger.error(f"❌ Failed to compress option image {local_path}: {img_err}")
 
-        # Evict cache for this exam and exam lists
         from django.core.cache import cache
         cache.delete(f"exam:data:{exam_id}")
         if hasattr(cache, 'client'):
@@ -163,7 +151,6 @@ def process_exam_media_task(exam_id):
         logger.error(f"❌ Transaction failed during GCS media processing: {tx_err}")
         return str(tx_err)
 
-    # 4. Clean up temporary local media folders
     local_audio_dir = os.path.join(settings.MEDIA_ROOT, 'exams', 'audio', exam_id)
     local_images_dir = os.path.join(settings.MEDIA_ROOT, 'exams', 'images', exam_id)
     
@@ -186,12 +173,10 @@ def import_full_exam_task(temp_dir, exam_json_name, audio_name=None, image_mappi
 
     images_names = images_names or []
     
-    # Construct full paths
     json_path = os.path.join(temp_dir, exam_json_name)
     audio_path = os.path.join(temp_dir, audio_name) if audio_name else None
     image_mapping_path = os.path.join(temp_dir, image_mapping_name) if image_mapping_name else None
     
-    # Open files and wrap with django File
     f_json = File(open(json_path, 'rb'), name=exam_json_name)
     f_audio = File(open(audio_path, 'rb'), name=audio_name) if audio_path else None
     f_mapping = File(open(image_mapping_path, 'rb'), name=image_mapping_name) if image_mapping_path else None
@@ -215,14 +200,12 @@ def import_full_exam_task(temp_dir, exam_json_name, audio_name=None, image_mappi
         logger.error(f"Error running import_full_exam_task: {e}", exc_info=True)
         raise e
     finally:
-        # Clean up files
         f_json.close()
         if f_audio: f_audio.close()
         if f_mapping: f_mapping.close()
         for f_img in f_images:
             f_img.close()
             
-        # Remove temp directory
         try:
             shutil.rmtree(temp_dir)
         except Exception as cleanup_err:

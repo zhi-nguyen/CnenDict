@@ -90,7 +90,6 @@ def get_system_instruction(
         }
         role_key = academic_map.get(relation_type, "Nghiên cứu sinh")
 
-    # 3. Extract protocol & examples based on context_setting and learning_language
     protocol = ""
     examples = ""
     
@@ -114,12 +113,11 @@ def get_system_instruction(
             protocol = ROLE_PROTOCOLS_ACADEMIC["en"].get(role_key, ROLE_PROTOCOLS_ACADEMIC["en"].get("Nghiên cứu sinh", ""))
             examples = ROLE_EXAMPLES_ACADEMIC["en"].get(role_key, ROLE_EXAMPLES_ACADEMIC["en"].get("Nghiên cứu sinh", ""))
             
-    # 4. Stitch together
     if protocol:
         formatted_protocol = protocol.format(
             user_role=role_key,
             agent_role=agent_name,
-            sulking_level=0  # Sulking level is deprecating in favor of dynamic joy/sad floats
+            sulking_level=0
         )
         system_instruction += f"\n\n{formatted_protocol}"
         

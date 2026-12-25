@@ -1,17 +1,9 @@
 """
-Chinese Pronunciation Scoring Pipeline using FunASR (Alibaba DAMO Academy).
-
-Replaces the previous Sherpa-ONNX pipeline with FunASR's Paraformer-zh model,
-which provides:
-- High-accuracy Chinese ASR with character-level timestamps
-- Built-in VAD (Voice Activity Detection)
-- Optional punctuation restoration
+Chinese pronunciation scoring pipeline using FunASR Paraformer-zh.
 
 Modes:
-- Read-Aloud: Character-level scoring against target text with pinyin/tone
-- Free Decoding: Transcription with fluency estimation
-
-Optimized for CPU-only execution.
+- Read-Aloud: character-level scoring against target text with pinyin/tone
+- Free Decoding: transcription with fluency estimation
 """
 import os
 import sys
@@ -21,7 +13,6 @@ import logging
 import numpy as np
 import torch
 
-# CPU thread optimization
 os.environ.setdefault('OMP_NUM_THREADS', '2')
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -29,7 +20,6 @@ logger = logging.getLogger(__name__)
 if torch.cuda.is_available():
     torch.cuda.set_per_process_memory_fraction(0.8, 0)
     logger.info("🔒 CUDA memory fraction set to 80% (~3.2 GB / 4 GB)")
-# Default model — Paraformer-zh is the best open-source Chinese ASR model
 DEFAULT_MODEL = os.environ.get("FUNASR_MODEL", "paraformer-zh")
 DEFAULT_VAD_MODEL = os.environ.get("FUNASR_VAD_MODEL", "fsmn-vad")
 
@@ -124,7 +114,6 @@ class ChinesePronunciationScorer:
 
         start_time = time.time()
 
-        # Run FunASR transcription
         try:
             results = self.model.generate(
                 input=audio_path,
@@ -160,15 +149,12 @@ class ChinesePronunciationScorer:
 
         logger.info(f"🔤 Recognized: {recognized_text}")
 
-        # Score against target text
         char_scores, overall_score = self._calculate_character_scores(
             recognized_text, target_text, timestamp_data
         )
 
-        # Add pinyin information
         char_scores = self._add_pinyin_to_scores(char_scores)
 
-        # Build word_scores for API compatibility
         word_scores = []
         for cs in char_scores:
             word_scores.append({
@@ -238,10 +224,8 @@ class ChinesePronunciationScorer:
 
         logger.info(f"🔤 Free decode: {recognized_text}")
 
-        # Estimate fluency from speech rate
         char_count = len(recognized_text.replace(' ', '').replace('，', '').replace('。', ''))
 
-        # Calculate duration from timestamps or audio length
         if timestamp_data:
             # timestamps are in milliseconds: [[start_ms, end_ms], ...]
             if isinstance(timestamp_data[0], list):
@@ -250,7 +234,6 @@ class ChinesePronunciationScorer:
                 duration_ms = 5000  # fallback 5s
             duration = duration_ms / 1000.0
         else:
-            # Estimate from audio file
             try:
                 import librosa
                 y, sr = librosa.load(audio_path, sr=16000)
@@ -299,13 +282,11 @@ class ChinesePronunciationScorer:
                         'end': ts[1] / 1000.0,
                     })
 
-        # Align recognized chars against target chars
         char_scores = []
         r_idx = 0
 
         for t_idx, target_char in enumerate(target_chars):
             if r_idx < len(recognized_chars) and recognized_chars[r_idx] == target_char:
-                # Direct match — high score
                 ts = char_timestamps[r_idx] if r_idx < len(char_timestamps) else {}
                 char_scores.append({
                     'character': target_char,
@@ -316,7 +297,6 @@ class ChinesePronunciationScorer:
                 })
                 r_idx += 1
             else:
-                # Look-ahead for nearby match
                 found = False
                 for look_ahead in range(1, min(3, len(recognized_chars) - r_idx)):
                     if r_idx + look_ahead < len(recognized_chars) and \
@@ -343,7 +323,7 @@ class ChinesePronunciationScorer:
                         'end_time': round((t_idx + 1) * 0.3, 3),
                     })
 
-        # Overall score using Harmonic Mean
+        # Harmonic mean penalizes individual mispronounced characters
         if char_scores:
             scores = [cs['score'] for cs in char_scores]
             harmonic_sum = sum(1.0 / max(s, 1.0) for s in scores)

@@ -16,7 +16,6 @@ MAX_CONNECTIONS_PER_USER = 5
 
 class ConnectionManager:
     def __init__(self):
-        # { user_id: [list of active WebSocket connections] }
         self.active_connections: Dict[str, List[WebSocket]] = {}
 
     async def connect(self, user_id: str, websocket: WebSocket):
@@ -26,7 +25,6 @@ class ConnectionManager:
         if user_id not in self.active_connections:
             self.active_connections[user_id] = []
 
-        # Enforce max connections per user — close oldest if exceeded
         while len(self.active_connections[user_id]) >= MAX_CONNECTIONS_PER_USER:
             oldest = self.active_connections[user_id].pop(0)
             try:
@@ -66,7 +64,6 @@ class ConnectionManager:
             except Exception:
                 dead_connections.append(connection)
 
-        # Cleanup ghost connections
         for dead in dead_connections:
             self.disconnect(user_id, dead)
 
@@ -82,7 +79,6 @@ class ConnectionManager:
             except Exception:
                 dead_connections.append(connection)
 
-        # Cleanup ghost connections
         for dead in dead_connections:
             self.disconnect(user_id, dead)
 

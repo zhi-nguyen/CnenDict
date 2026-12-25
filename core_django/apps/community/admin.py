@@ -101,11 +101,9 @@ class CommunityAppealAdmin(admin.ModelAdmin):
         content_type = appeal.content_type
         object_id = appeal.object_id
         
-        # Cập nhật thời gian giải quyết
         appeal.resolved_at = timezone.now()
 
         if appeal.status == 'approved':
-            # Mở ẩn nội dung
             if content_type == 'post':
                 ForumPost.objects.filter(pk=object_id).update(is_hidden=False)
             elif content_type == 'post_comment':
@@ -113,7 +111,6 @@ class CommunityAppealAdmin(admin.ModelAdmin):
             elif content_type == 'word_comment':
                 WordComment.objects.filter(pk=object_id).update(is_hidden=False)
             
-            # Gửi thông báo phục hồi nội dung thành công
             Notification.objects.create(
                 user=appeal.user,
                 notification_type='appeal_resolved',
@@ -126,7 +123,6 @@ class CommunityAppealAdmin(admin.ModelAdmin):
                 }
             )
         elif appeal.status == 'rejected':
-            # Gửi thông báo khiếu nại bị từ chối
             Notification.objects.create(
                 user=appeal.user,
                 notification_type='appeal_resolved',
@@ -140,7 +136,6 @@ class CommunityAppealAdmin(admin.ModelAdmin):
             )
 
 
-# Register other standard models without customized views
 admin.site.register(WordCommentVote)
 admin.site.register(PostLike)
 admin.site.register(PostCommentLike)

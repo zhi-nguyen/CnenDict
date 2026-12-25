@@ -1,11 +1,6 @@
 version: "3.8"
 
 services:
-  # ══════════════════════════════════════════════════════════
-  #  INFRASTRUCTURE — 2 CPU / 4 GB RAM
-  # ══════════════════════════════════════════════════════════
-
-  # ── Reverse Proxy & Router ──
   nginx:
     image: nginx:alpine
     ports:
@@ -27,7 +22,6 @@ services:
     networks:
       - xiaoyue-network
 
-  # ── Message Broker & Result Backend ──
   redis:
     image: redis:alpine
     command: redis-server --requirepass ${REDIS_PASSWORD:-xiaoyue_redis_secret}
@@ -40,7 +34,6 @@ services:
     networks:
       - xiaoyue-network
 
-  # ── WebSocket Gateway ──
   ws-gateway:
     build:
       context: ./ws_gateway
@@ -56,7 +49,6 @@ services:
     networks:
       - xiaoyue-network
 
-  # ── Database ──
   db:
     image: pgvector/pgvector:pg16
     ports:
@@ -78,11 +70,6 @@ services:
     networks:
       - xiaoyue-network
 
-  # ══════════════════════════════════════════════════════════
-  #  CORE DJANGO — 2 CPU / 6 GB RAM
-  # ══════════════════════════════════════════════════════════
-
-  # ── Django API Gateway ──
   core-django: &django-common
     build:
       context: ./core_django
@@ -109,7 +96,7 @@ services:
     networks:
       - xiaoyue-network
 
-  # ── Celery Worker (Default: PDF, TTS, image, translation, notifications, cron) ──
+  # Default queue: PDF, TTS, image, translation, notifications, cron
   celery-worker-default:
     <<: *django-common
     command: celery -A core_project worker -Q queue_default --loglevel=info --concurrency=2
@@ -125,7 +112,7 @@ services:
       - django_media:/app/media
       - ${XIAOYUE_DATA_ROOT:-./data}:/data
 
-  # ── Celery Worker (AI: pronunciation scoring, chat, RAG, exercises) ──
+  # AI queue: pronunciation scoring, chat, RAG, exercises
   celery-worker-ai:
     <<: *django-common
     command: celery -A core_project worker -Q queue_ai --loglevel=info --pool=threads --concurrency=4
@@ -150,7 +137,6 @@ services:
       - django_media:/app/media
       - ${XIAOYUE_DATA_ROOT:-./data}:/data
 
-  # ── Celery Beat (Scheduler) ──
   celery-beat:
     <<: *django-common
     command: celery -A core_project beat --loglevel=info
@@ -161,10 +147,6 @@ services:
         condition: service_started
     volumes:
       - ./core_django:/app
-
-  # ══════════════════════════════════════════════════════════
-  #  AI SERVICE — CHINESE — 2 CPU / 6 GB RAM
-  # ══════════════════════════════════════════════════════════
 
   ai-service-zh:
     build:

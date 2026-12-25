@@ -99,18 +99,15 @@ class Question(models.Model):
     points = models.IntegerField(default=5, help_text="Điểm cho câu hỏi này")
     tags = models.JSONField(default=list, blank=True, help_text='VD: ["listening", "vocabulary", "noun"]')
 
-    # Audio
     audio_url = models.URLField(max_length=500, blank=True, default="", help_text="URL file audio riêng cho câu hỏi")
     audio_start_time = models.CharField(max_length=20, blank=True, default="", help_text="Thời điểm bắt đầu trong audio chung (VD: 00:01:30)")
     audio_end_time = models.CharField(max_length=20, blank=True, default="", help_text="Thời điểm kết thúc trong audio chung")
     audio_script = models.TextField(blank=True, default="", help_text="Nội dung đọc, VD: 医院。 (Yīyuàn)")
 
-    # Content
     question_text = models.TextField(blank=True, default="", help_text="Câu hỏi hiển thị, VD: 小猫在哪儿？")
     image_url = models.URLField(max_length=500, blank=True, default="", help_text="URL hình ảnh đề bài")
     image_description = models.TextField(blank=True, default="", help_text="Mô tả hình ảnh, VD: A hospital building.")
 
-    # Answer
     correct_answer = models.CharField(max_length=50, help_text="ID đáp án đúng, VD: opt_True, opt_A")
     explanation = models.TextField(blank=True, default="", help_text="Giải thích đáp án")
 
@@ -146,7 +143,6 @@ class Option(models.Model):
         return f"{self.option_id}: {display[:50]}"
 
 
-# --- SIGNALS FOR CACHE EVICTION ---
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
 

@@ -52,8 +52,6 @@ class StudyHistoryLogView(views.APIView):
 
         history, created = StudyHistory.objects.get_or_create(user=user, study_date=today)
         
-        # Calculate new average accuracy if needed, or simply keep the latest/highest.
-        # For simplicity, if acc is provided, update it with an average.
         if acc > 0:
             if history.pronunciation_accuracy > 0:
                 history.pronunciation_accuracy = (history.pronunciation_accuracy + acc) / 2.0
@@ -64,9 +62,6 @@ class StudyHistoryLogView(views.APIView):
         history.study_duration_seconds += int(dur)
         history.save()
 
-        # Immediately check if target met so user can see it without waiting for cron?
-        # Typically gamification might show "Target Met!" immediately.
-        # For performance, this is fine to do here for the current user.
         target, _ = DailyTarget.objects.get_or_create(user=user)
         is_met = False
         if target.target_type == 'words' and history.vocabulary_learned >= target.target_words:
@@ -75,15 +70,11 @@ class StudyHistoryLogView(views.APIView):
             is_met = True
         
         if is_met:
-            # We can mark it met for today, but the cron job will finalize streaks.
-            # Or we can update the streak immediately if it wasn't met already.
             activity, created_act = DailyActivity.objects.get_or_create(user=user, activity_date=today)
             if not activity.is_target_met:
                 activity.is_target_met = True
                 activity.save()
-                
-                # We can dynamically increase the current streak immediately if we want real-time feedback
-                # But to prevent double counting, the cron job should be the single source of truth for streak increments.
+                # Streak increments are finalized by the nightly cron job to prevent double counting
 
         return Response(StudyHistorySerializer(history).data, status=status.HTTP_200_OK)
 

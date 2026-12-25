@@ -14,7 +14,6 @@ logger = logging.getLogger(__name__)
 
 JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "replace-this-in-production")
 if JWT_SECRET_KEY == "replace-this-in-production":
-    # Raise error if not explicitly in development mode
     is_dev = (
         os.environ.get("ENV", "").lower() in ("dev", "development") or 
         os.environ.get("DEBUG", "False").lower() in ("true", "1", "t") or
@@ -36,12 +35,10 @@ def verify_ws_token(token: str) -> dict | None:
     try:
         payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
 
-        # Ensure this token was specifically issued for WebSocket
         if payload.get("purpose") != "websocket":
             logger.warning("Token rejected: purpose is not 'websocket'")
             return None
 
-        # Ensure user_id is present
         if "user_id" not in payload:
             logger.warning("Token rejected: missing user_id")
             return None

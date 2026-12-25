@@ -23,7 +23,6 @@ def link_guest_tickets_task(self, user_id: str, email: str) -> dict[str, int]:
 
     from .models import SupportRequest
 
-    # Liên kết SupportRequest dựa trên guest_email (case-insensitive)
     support_count = SupportRequest.objects.filter(
         guest_email__iexact=email,
         reporter__isnull=True

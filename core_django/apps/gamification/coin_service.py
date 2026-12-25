@@ -53,8 +53,6 @@ class CoinService:
             'zh': CoinService.get_balance(user, 'zh'),
         }
 
-    # ────────────────── EARN ──────────────────
-
     @staticmethod
     @transaction.atomic
     def earn_coins(user, lang, amount, reference_id='', note='') -> tuple:
@@ -66,10 +64,9 @@ class CoinService:
         from django.db.models import Sum
         from django.utils import timezone
 
-        # 1. Resolve daily limit based on user subscription tier
         user_tier = getattr(user.subscription, 'tier', 'Free') if hasattr(user, 'subscription') else 'Free'
         config = CoinConfig.objects.filter(tier=user_tier).first()
-        limit = config.daily_free_earn_limit if config else 50  # default fallback if no config exists
+        limit = config.daily_free_earn_limit if config else 50
 
         today_str = timezone.now().date().isoformat()
         redis_key = f"user:daily_earned:{user.id}:{lang}:{today_str}"
@@ -77,7 +74,6 @@ class CoinService:
         coins_to_add = amount
 
         if limit > 0:
-            # 2. Try fetching from Redis
             try:
                 today_earned = cache.get(redis_key)
             except Exception as e:
@@ -85,7 +81,6 @@ class CoinService:
                 today_earned = None
 
             if today_earned is None:
-                # Fallback to PostgreSQL
                 logger.info(f"Redis cache miss for daily coin limit for user {user.id}. Querying DB...")
                 db_sum = CoinTransaction.objects.filter(
                     user=user,
@@ -95,7 +90,6 @@ class CoinService:
                 ).aggregate(total=Sum('amount'))['total'] or 0
                 today_earned = db_sum
                 
-                # Write back to Redis with 24 hours TTL
                 try:
                     cache.set(redis_key, today_earned, timeout=86400)
                 except Exception as e:
@@ -103,7 +97,6 @@ class CoinService:
             else:
                 today_earned = int(today_earned)
 
-            # Check if daily limit is reached/exceeded
             if today_earned >= limit:
                 return None, 0, True
 
@@ -132,18 +125,16 @@ class CoinService:
             reference_id=reference_id, note=note,
         )
 
-        # 3. Increment Redis counter
         if limit > 0:
             try:
                 cache.incrby(redis_key, coins_to_add)
             except Exception as e:
-                # If incrby fails because of key expired or deleted between calls, set it
+                # Key may have expired or been evicted between check and increment
                 try:
                     cache.set(redis_key, today_earned + coins_to_add, timeout=86400)
                 except Exception as ex:
                     logger.warning(f"Failed to increment daily coin counter in Redis: {ex}")
 
-        # 4. Phát Quest Action Signal cho earn_coins
         if coins_to_add > 0:
             try:
                 from .quest_signals import quest_action_signal
@@ -158,8 +149,6 @@ class CoinService:
                 logger.debug(f"Could not send earn_coins quest signal: {sig_err}")
 
         return txn, coins_to_add, is_capped
-
-    # ────────────────── SPEND (Split-Aware Audit) ──────────────────
 
     @staticmethod
     @transaction.atomic
@@ -186,19 +175,16 @@ class CoinService:
 
         remaining = amount
 
-        # 1. Tính toán khấu trừ từ paid_balance
         deduct_paid = min(wallet.paid_balance, remaining)
         remaining -= deduct_paid
 
-        # 2. Tính toán khấu trừ từ free_balance
-        deduct_free = remaining  # Phần còn lại sau khi trừ paid
+        deduct_free = remaining
 
-        # 3. Cập nhật wallet
         wallet.paid_balance -= deduct_paid
         wallet.free_balance -= deduct_free
         wallet.save(update_fields=['paid_balance', 'free_balance', 'updated_at'])
 
-        # 4. Ghi nhật ký tách biệt — group_id chung cho cùng 1 giao dịch logic
+        # Shared group_id links split paid/free records from one logical spend
         group_id = uuid_mod.uuid4()
         transactions = []
 
@@ -228,8 +214,6 @@ class CoinService:
 
         return transactions
 
-    # ────────────────── REFUND ──────────────────
-
     @staticmethod
     @transaction.atomic
     def refund_coins(user, lang, amount, reference_id='', note='') -> CoinTransaction:
@@ -248,8 +232,6 @@ class CoinService:
             reference_id=reference_id, note=note,
         )
 
-    # ────────────────── WEEKLY REFILL (Worker) ──────────────────
-
     @staticmethod
     @transaction.atomic
     def apply_weekly_refill_for_wallet(user, lang, tier: str) -> CoinTransaction | None:
@@ -264,7 +246,7 @@ class CoinService:
         wallet = CoinService._get_wallet_for_update(user, lang)
 
         if wallet.paid_balance >= config.weekly_refill_cap:
-            return None  # Đã đạt hoặc vượt cap → skip
+            return None
 
         refill_amount = config.weekly_refill_cap - wallet.paid_balance
         wallet.paid_balance = config.weekly_refill_cap
@@ -279,8 +261,6 @@ class CoinService:
             shop_balance_after=wallet.shop_balance,
             note=f'Weekly refill for {tier} (cap={config.weekly_refill_cap})',
         )
-
-    # ────────────────── TIER RESET ──────────────────
 
     @staticmethod
     @transaction.atomic
@@ -313,8 +293,6 @@ class CoinService:
     def apply_tier_reset(user, new_tier='Free'):
         """Reset ví Linh Thạch."""
         CoinService.apply_tier_reset_for_wallet(user, 'zh', new_tier)
-
-    # ────────────────── PURCHASE ──────────────────
 
     @staticmethod
     @transaction.atomic
@@ -378,8 +356,6 @@ class CoinService:
             transactions.append(txn)
 
         return transactions
-
-    # ────────────────── HELPERS ──────────────────
 
     @staticmethod
     def calculate_session_coins(memorized_count, words_per_coin=5) -> int:

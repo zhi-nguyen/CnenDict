@@ -57,7 +57,7 @@ class LevelingService:
             'already_processed': bool
         }
         """
-        # ── Lớp 2: DB Idempotency Check ──
+        # Layer 2 DB idempotency check
         if idempotency_key:
             existing = EXPTransaction.objects.filter(
                 idempotency_key=idempotency_key
@@ -78,7 +78,6 @@ class LevelingService:
                     'already_processed': True,
                 }
         
-        # Lock row
         level_obj, _ = UserLanguageLevel.objects.get_or_create(user=user, lang=lang)
         level_obj = UserLanguageLevel.objects.select_for_update().get(id=level_obj.id)
         
@@ -87,11 +86,9 @@ class LevelingService:
         
         new_exp = level_obj.current_exp + amount
         
-        # Clamp: không cho EXP xuống dưới 0 tại level hiện tại
         if new_exp < 0:
             new_exp = 0
         
-        # Level up loop
         levels_gained = 0
         while new_exp >= LevelingService.exp_required_for_level(level_obj.level):
             new_exp -= LevelingService.exp_required_for_level(level_obj.level)
@@ -103,7 +100,7 @@ class LevelingService:
             level_obj.total_exp += amount
         level_obj.save()
         
-        # Audit trail (unique key đảm bảo IntegrityError nếu duplicate lọt qua)
+        # Unique idempotency_key guards against concurrent duplicate inserts
         try:
             EXPTransaction.objects.create(
                 user=user, lang=lang, source_type=source_type,
@@ -114,21 +111,18 @@ class LevelingService:
                 reference_id=reference_id, note=note
             )
         except IntegrityError:
-            # Race condition: task chạy song song vừa insert trước
             logger.error(
                 f"IntegrityError on idempotency_key '{idempotency_key}'. "
                 f"Concurrent duplicate detected — rolling back."
             )
             raise
         
-        # Grant rewards cho các level vừa đạt (idempotent qua LevelRewardLog)
         rewards_granted = []
         if levels_gained > 0:
             for lv in range(level_before + 1, level_obj.level + 1):
                 rewards = LevelingService._grant_level_rewards(user, lang, lv)
                 rewards_granted.extend(rewards)
 
-            # Phát quest action signal cho reach_level
             try:
                 from .quest_signals import quest_action_signal
                 quest_action_signal.send(
@@ -172,8 +166,7 @@ class LevelingService:
             if not item.is_active:
                 continue
             
-            # ── Lớp 3: LevelRewardLog Idempotency ──
-            # Kiểm tra đã trao chưa — nếu rồi thì skip hoàn toàn
+            # Layer 3 idempotency: skip if this reward rule was already granted
             _log, log_created = LevelRewardLog.objects.get_or_create(
                 user=user, lang=lang, level=level, reward_rule=rule
             )
@@ -184,7 +177,6 @@ class LevelingService:
                 )
                 continue
                 
-            # Upsert inventory
             inv, created = UserInventory.objects.get_or_create(
                 user=user, reward_item=item,
                 defaults={'quantity': rule.quantity, 'source_rule': rule}
@@ -212,7 +204,6 @@ class LevelingService:
         
         return granted
 
-    # ── Chat EXP Calculation ──
     @staticmethod
     def calculate_chat_exp(relation_type: str, is_reward: str, joy: float, sad: float) -> int:
         """
@@ -233,14 +224,13 @@ class LevelingService:
         bonus = 0
         if is_reward == 'reward':
             if joy == sad:
-                bonus = 10  # Mặc định +10
+                bonus = 10
             else:
                 bonus = min(50, math.ceil(joy * 10 / max(sad, 0.1)))
         elif is_reward == 'punish':
             if joy == sad:
-                bonus = -10  # Mặc định -10
+                bonus = -10
             else:
                 bonus = -min(30, math.ceil(sad * 10 / max(joy, 0.1)))
-        # is_reward == 'neutral' → bonus = 0
         
         return base_exp + bonus

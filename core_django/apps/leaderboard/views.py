@@ -35,14 +35,12 @@ class LeaderboardView(views.APIView):
 
         is_authenticated = request.user and request.user.is_authenticated
 
-        # 1. Tìm snapshot mới nhất
         snapshot = LeaderboardSnapshot.objects.filter(
             board_type=board_type,
             lang=lang
         ).order_by('-created_at').first()
 
         if not snapshot:
-            # Không có snapshot nào → trả empty
             my_entry = None
             if is_authenticated:
                 full_name = request.user.get_full_name().strip()
@@ -59,11 +57,9 @@ class LeaderboardView(views.APIView):
                 "my_entry": my_entry
             })
 
-        # 2. Lấy top 50 entries
         entries = LeaderboardEntry.objects.filter(snapshot=snapshot).select_related('user').order_by('rank')
         entries_serializer = LeaderboardEntrySerializer(entries, many=True)
 
-        # 3. Tìm hoặc tính toán hạng của user hiện tại
         my_entry_data = None
         if is_authenticated:
             my_entry_db = LeaderboardEntry.objects.filter(snapshot=snapshot, user=request.user).select_related('user').first()
@@ -71,7 +67,7 @@ class LeaderboardView(views.APIView):
             if my_entry_db:
                 my_entry_data = LeaderboardEntrySerializer(my_entry_db).data
             else:
-                # User nằm ngoài Top 50, tính score thủ công
+                # User is outside Top 50; compute score directly
                 score = 0
                 user = request.user
 

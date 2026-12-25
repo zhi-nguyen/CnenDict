@@ -9,7 +9,6 @@ JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY', 'replace-this-in-production')
 
 DEBUG = os.environ.get('DJANGO_DEBUG', 'False').lower() in ('true', '1', 't')
 
-# Prevent running in production with default insecure keys
 if not DEBUG:
     if SECRET_KEY == 'replace-this-in-production':
         raise ValueError("SECRET_KEY must be set in production environment!")
@@ -85,8 +84,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'core_project.wsgi.application'
 
-# Database: use DATABASE_URL env var (PostgreSQL in Docker),
-# falls back to SQLite for local development.
+# PostgreSQL in Docker via DATABASE_URL; falls back to SQLite locally
 DATABASES = {
     'default': dj_database_url.config(
         default=f'sqlite:///{BASE_DIR / "db.sqlite3"}',
@@ -107,7 +105,7 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# CORS & CSRF Configuration — required for Cookie-based Credentials
+# Cookie-based credentials require explicit CORS/CSRF configuration
 CORS_ALLOW_CREDENTIALS = True
 _cors_origins = os.environ.get('CORS_ALLOWED_ORIGINS', '')
 CORS_ALLOWED_ORIGINS = [
@@ -117,7 +115,6 @@ CORS_ALLOWED_ORIGINS = [
 if _cors_origins:
     CORS_ALLOWED_ORIGINS.extend([o.strip() for o in _cors_origins.split(',') if o.strip()])
 
-# Dynamic CORS regex matching for Vercel preview environments in non-debug mode
 if not DEBUG:
     CORS_ALLOWED_ORIGIN_REGEXES = [
         r"^https:\/\/xiaoyue-dict-.*\.vercel\.app$",
@@ -136,26 +133,23 @@ if _csrf_origins:
     CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins.split(',') if o.strip()]
 else:
     if not DEBUG:
-        # Fallback to match production domains or preview domains dynamically if needed
         CSRF_TRUSTED_ORIGINS = [
             'https://cnendict.xyz',
             'https://www.cnendict.xyz',
         ]
 
-# Production Security — Cloudflare Proxy terminates SSL, forwards X-Forwarded-Proto
+# Cloudflare terminates SSL and forwards X-Forwarded-Proto
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     
-    # HTTP Security Headers
-    SECURE_HSTS_SECONDS = 31536000  # 1 year
+    SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = 'DENY'
 
-# Celery Configuration
 CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://redis:6379/0')
 CELERY_RESULT_BACKEND = os.environ.get('CELERY_RESULT_BACKEND', 'redis://redis:6379/0')
 CELERY_ACCEPT_CONTENT = ['json']
@@ -180,7 +174,7 @@ CELERY_BEAT_SCHEDULE = {
     },
     'expire-pending-payment-orders': {
         'task': 'apps.subscriptions.tasks.expire_pending_payment_orders',
-        'schedule': crontab(minute='*/5'),  # Every 5 minutes
+        'schedule': crontab(minute='*/5'),
     },
     'refresh-leaderboards-every-4h': {
         'task': 'apps.leaderboard.tasks.refresh_all_leaderboards',
@@ -192,7 +186,6 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-# Cache Configuration using Redis
 CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.redis.RedisCache',
@@ -226,7 +219,6 @@ SIMPLE_JWT = {
     'AUTH_HEADER_TYPES': ('Bearer',),
     'SIGNING_KEY': JWT_SECRET_KEY,
     
-    # Cookie configurations
     'AUTH_COOKIE': 'access_token',
     'AUTH_COOKIE_REFRESH': 'refresh_token',
     'AUTH_COOKIE_SECURE': not DEBUG,
@@ -235,13 +227,10 @@ SIMPLE_JWT = {
     'AUTH_COOKIE_USE_CSRF': True,
 }
 
-# External Data Storage (mounted from D:/XiaoYueDict_data)
 XIAOYUE_DATA_ROOT = os.environ.get('XIAOYUE_DATA_ROOT', '/data')
 
-# AI Service Availability Configuration
 AI_SERVICE_AVAILABLE = os.environ.get('AI_SERVICE_AVAILABLE', 'True').lower() == 'true'
 
-# SePay Payment Configuration
 SEPAY_WEBHOOK_SECRET = os.environ.get('SEPAY_WEBHOOK_SECRET', '')
 SEPAY_BANK_CODE = os.environ.get('SEPAY_BANK_CODE', '')
 SEPAY_ACCOUNT_NUMBER = os.environ.get('SEPAY_ACCOUNT_NUMBER', '')
@@ -249,10 +238,10 @@ SEPAY_ACCOUNT_NAME = os.environ.get('SEPAY_ACCOUNT_NAME', '')
 SEPAY_ORDER_PREFIX = os.environ.get('SEPAY_ORDER_PREFIX', 'CNEN')
 SEPAY_PAYMENT_TIMEOUT_MINUTES = int(os.environ.get('SEPAY_PAYMENT_TIMEOUT_MINUTES', '15'))
 
-# ── Memory System Configuration ──
+# Chat AI & RAG Configuration
 GEMINI_MODEL_NAME = os.environ.get('GEMINI_MODEL_NAME', 'gemini-2.5-flash')
 GEMINI_EMBEDDING_MODEL = os.environ.get('GEMINI_EMBEDDING_MODEL', 'text-embedding-004')
-EMBEDDING_DIMENSIONS = 768  # text-embedding-004 output dimensions
+EMBEDDING_DIMENSIONS = 768
 CHAT_SUMMARY_CYCLE = int(os.environ.get('CHAT_SUMMARY_CYCLE', '6'))
 CHAT_RAG_THRESHOLD = int(os.environ.get('CHAT_RAG_THRESHOLD', '10'))
 CHAT_RAG_TOP_K = int(os.environ.get('CHAT_RAG_TOP_K', '3'))
