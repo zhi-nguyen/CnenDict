@@ -89,10 +89,6 @@ def check_report_threshold(sender, instance, created, **kwargs):
             )
 
 
-# ═══════════════════════════════════════════
-#  DENORMALIZED COUNTERS UPDATES
-# ═══════════════════════════════════════════
-
 @receiver(post_save, sender=PostLike)
 def increment_post_likes(sender, instance, created, **kwargs):
     if created:
@@ -150,10 +146,6 @@ def update_word_comment_votes_on_delete(sender, instance, **kwargs):
     comment.score = upvotes - downvotes
     comment.save(update_fields=['upvotes', 'downvotes', 'score'])
 
-
-# ═══════════════════════════════════════════
-#  GCS FILE CLEANUP SIGNALS
-# ═══════════════════════════════════════════
 
 @receiver(post_delete, sender=ForumPost)
 def cleanup_post_image_on_delete(sender, instance, **kwargs):

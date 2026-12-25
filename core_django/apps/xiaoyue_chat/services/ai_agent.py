@@ -229,12 +229,10 @@ class ChineseTutorAgent:
                 user_name=user_name
             )
             
-            # Prepare conversation history
             history = []
             if conversation_history:
                 history = self._format_conversation_history(conversation_history, learning_language=learning_language)
             
-            # Add current user message
             history.append(
                 types.Content(
                     role="user",
@@ -242,7 +240,6 @@ class ChineseTutorAgent:
                 )
             )
             
-            # Configure generation parameters
             config = types.GenerateContentConfig(
                 temperature=0.9,
                 top_p=0.95,
@@ -255,26 +252,21 @@ class ChineseTutorAgent:
             
             logger.info(f"Calling Gemini API for user message: {user_text[:50]}...")
             
-            # Start timing
             start_time = time.time()
 
-            # Call Gemini API asynchronously
             response = await self.client.aio.models.generate_content(
                 model=self.model_name,
                 contents=history,
                 config=config
             )
             
-            # End timing
             end_time = time.time()
             duration_ms = (end_time - start_time) * 1000
             logger.info(f"[LATENCY] Gemini API Call: {duration_ms:.2f} ms")
 
-            # Parse the JSON response
             import json_repair
             result = json_repair.loads(response.text)
             
-            # Add usage metadata to result if available
             if response.usage_metadata:
                 result["usage_metadata"] = {
                     "prompt_token_count": response.usage_metadata.prompt_token_count,

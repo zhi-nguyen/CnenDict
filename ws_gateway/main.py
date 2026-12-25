@@ -36,7 +36,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Global connection manager instance
 manager = ConnectionManager()
 
 
@@ -65,7 +64,6 @@ app = FastAPI(
 )
 
 
-# ── Health Check ─────────────────────────────────────────────
 @app.get("/health")
 async def health_check():
     return {
@@ -76,7 +74,6 @@ async def health_check():
     }
 
 
-# ── WebSocket Endpoint ──────────────────────────────────────
 @app.websocket("/ws/{user_id}")
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -93,23 +90,19 @@ async def websocket_endpoint(
       - Server pushes JSON messages from Redis Pub/Sub
     """
 
-    # ── Step 1: Verify JWT token ──
     payload = verify_ws_token(token)
     if payload is None:
         await websocket.close(code=4003, reason="Invalid or expired token")
         return
 
-    # Ensure token user_id matches the URL path
     token_user_id = str(payload.get("user_id", ""))
     if token_user_id != user_id:
         await websocket.close(code=4003, reason="Token user_id mismatch")
         return
 
-    # ── Step 2: Register connection ──
     await manager.connect(user_id, websocket)
 
     try:
-        # ── Step 3: Heartbeat loop ──
         while True:
             data = await websocket.receive_text()
             if data == "ping":

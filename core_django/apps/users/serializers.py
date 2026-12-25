@@ -67,7 +67,7 @@ class UserDetailSerializer(serializers.ModelSerializer):
                 'exp_required': LevelingService.exp_required_for_level(lv.level),
                 'total_exp': lv.total_exp,
             }
-        # Ensure both zh and en exist in output (defaults if not in DB yet)
+        # Default both zh and en entries when missing in DB
         for lang in ['zh', 'en']:
             if lang not in data:
                 data[lang] = {
@@ -82,18 +82,15 @@ class UserDetailSerializer(serializers.ModelSerializer):
         if not avatar:
             return avatar
 
-        # Mở dữ liệu ảnh bằng Pillow
         img = Image.open(avatar)
 
-        # Chuẩn hóa kích thước tối đa cho Avatar (Giới hạn ở mức 400x400 pixels)
         max_size = (400, 400)
         if img.width > 400 or img.height > 400:
             img.thumbnail(max_size, Image.Resampling.LANCZOS)
 
-        # Nén và chuyển định dạng sang WebP
         output = BytesIO()
         
-        # Chuyển đổi về hệ màu RGB để tránh lỗi đối với ảnh PNG có nền trong suốt (RGBA)
+        # Flatten alpha channel before saving as WebP/RGB
         if img.mode in ('RGBA', 'LA'):
             background = Image.new('RGB', img.size, (255, 255, 255))
             background.paste(img, mask=img.split()[3])
@@ -101,11 +98,9 @@ class UserDetailSerializer(serializers.ModelSerializer):
         elif img.mode != 'RGB':
             img = img.convert('RGB')
 
-        # Nén với chất lượng 85%
         img.save(output, format='WEBP', quality=85)
         output.seek(0)
 
-        # Đổi tên file extension thành .webp
         new_name = f"{avatar.name.split('.')[0]}.webp"
         return ContentFile(output.read(), name=new_name)
 

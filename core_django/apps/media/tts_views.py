@@ -26,17 +26,14 @@ class TriggerTTSView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Validate text length based on language
         has_chinese = any('\u4e00' <= char <= '\u9fff' for char in text)
         if has_chinese:
-            # Chinese character limit
             if len(text) > 200:
                 return Response(
                     {"error": "Độ dài văn bản phát âm tiếng Trung không được vượt quá 200 ký tự."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
         else:
-            # English word limit
             word_count = len(text.split())
             if word_count > 200:
                 return Response(
@@ -44,11 +41,9 @@ class TriggerTTSView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-        # 1. Compute MD5 cache key
         text_hash = hashlib.md5(f"{text}:{voice}".encode('utf-8')).hexdigest()
         cache_key = f"tts:audio:{text_hash}"
 
-        # 2. Check if the audio is already generated and cached
         cached_url = cache.get(cache_key)
         if cached_url:
             return Response(
@@ -61,7 +56,6 @@ class TriggerTTSView(APIView):
                 status=status.HTTP_200_OK
             )
 
-        # 2b. Check if a task is already pending for this text+voice
         pending_key = f"tts:pending:{text_hash}"
         existing_task_id = cache.get(pending_key)
         if existing_task_id:
@@ -76,7 +70,6 @@ class TriggerTTSView(APIView):
                 status=status.HTTP_202_ACCEPTED
             )
 
-        # 3. Resolve user_id / guest_id for WebSocket routing
         if request.user.is_authenticated:
             user_id = str(request.user.id)
         else:
@@ -84,9 +77,8 @@ class TriggerTTSView(APIView):
             if not user_id:
                 user_id = f"guest_{uuid.uuid4()}"
 
-        # 4. Trigger Celery background task
         task_id = str(uuid.uuid4())
-        cache.set(pending_key, task_id, timeout=30)  # 30s dedup window
+        cache.set(pending_key, task_id, timeout=30)  # dedup window
         generate_tts_audio_task.apply_async(
             kwargs={
                 'task_id': task_id,

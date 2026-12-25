@@ -28,14 +28,13 @@ class SubmitAssessmentUserThrottle(UserRateThrottle):
 class SubmitAssessmentView(APIView):
     """
     POST /api/v1/assessments/submit/
-    Accepts audio + optional target_text + language (en/zh).
+    Accepts audio + optional target_text + language (zh).
     Saves audio to disk, enqueues a Celery task, returns task_id immediately.
     """
     parser_classes = (MultiPartParser, FormParser)
     throttle_classes = (SubmitAssessmentAnonThrottle, SubmitAssessmentUserThrottle)
 
     def post(self, request, *args, **kwargs):
-        # 0. Kiểm tra bảo trì
         if not is_service_available():
             return Response(
                 {
@@ -52,13 +51,11 @@ class SubmitAssessmentView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # 1. Xác định phân cấp tài khoản người dùng
         if request.user and request.user.is_authenticated:
             user_tier = getattr(request.user.subscription, 'tier', 'Free') if hasattr(request.user, 'subscription') else 'Free'
         else:
             user_tier = 'Guest'
 
-        # Định nghĩa các hạn mức tối đa cho từng gói
         tier_duration_limits = {
             'Guest': 15,
             'Free': 30,
@@ -67,17 +64,16 @@ class SubmitAssessmentView(APIView):
             'Premium': 120
         }
         tier_size_limits = {
-            'Guest': 250 * 1024,      # 250 KB
-            'Free': 500 * 1024,       # 500 KB
-            'Plus': 1024 * 1024,      # 1 MB
-            'Pro': 2 * 1024 * 1024,   # 2 MB
-            'Premium': 2 * 1024 * 1024 # 2 MB
+            'Guest': 250 * 1024,
+            'Free': 500 * 1024,
+            'Plus': 1024 * 1024,
+            'Pro': 2 * 1024 * 1024,
+            'Premium': 2 * 1024 * 1024
         }
 
         duration_limit = tier_duration_limits.get(user_tier, 30)
         size_limit = tier_size_limits.get(user_tier, 500 * 1024)
 
-        # 2. Kiểm tra giới hạn dung lượng tệp tin (Dynamic Payload check)
         if audio_file.size > size_limit:
             guest_id = request.data.get('guest_id')
             rate_limit_user_id = getattr(request, 'rate_limit_user_id', None)
@@ -98,14 +94,12 @@ class SubmitAssessmentView(APIView):
         target_text = request.data.get('target_text', '')
         language = request.data.get('language', 'zh')
 
-        # Only Chinese pronunciation scoring is supported
         if language != 'zh':
             return Response(
                 {'error': f'Unsupported language: {language}. Only "zh" is supported.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Ánh xạ phân cấp sang hàng đợi tương ứng trên Celery
         if user_tier in ('Plus', 'Premium', 'Pro'):
             target_queue = 'queue_paid'
         elif user_tier == 'Free':
@@ -134,7 +128,7 @@ class SubmitAssessmentView(APIView):
                 identifier = guest_id if guest_id else request.META.get('REMOTE_ADDR', 'anonymous')
                 rate_limit_user_id = f"guest:{identifier}"
 
-        # Trigger Celery task asynchronously. Duration limits are validated on the worker node.
+        # Duration limits are validated asynchronously on the worker node
         process_audio_task.apply_async(
             args=[
                 str(task.id),
@@ -261,21 +255,18 @@ class RefundAssessmentView(APIView):
                         status=status.HTTP_403_FORBIDDEN,
                     )
 
-        # Check if the task is already completed
         if task.status == 'COMPLETED':
             return Response(
                 {'error': 'Cannot refund a completed task.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Preliminary check: check if already refunded or currently processing refund
         if task.refund_status in ('PENDING', 'SUCCESS'):
             return Response(
                 {'status': 'already_failed', 'message': 'Task already timed out and refunded.'},
                 status=status.HTTP_200_OK,
             )
 
-        # Process Refund
         guest_id = request.data.get('guest_id') or request.headers.get('X-Guest-ID')
         if task.user:
             rate_limit_user_id = f"user:{task.user.id}"
@@ -285,7 +276,6 @@ class RefundAssessmentView(APIView):
 
         file_size = task.audio_file.size if task.audio_file else 0
 
-        # Trigger refund asynchronously via Celery
         process_refund_task.delay(str(task.id), rate_limit_user_id)
         logger.info(f"Triggered asynchronous refund task for task {task_id}.")
 

@@ -15,15 +15,12 @@ from apps.subscriptions.middleware import refund_volume_limit
 
 logger = logging.getLogger(__name__)
 
-# AI service endpoints — Chinese pronunciation scoring only
 AI_SERVICE_URLS = {
     'zh': os.environ.get('AI_SERVICE_ZH_URL', 'http://ai-service-zh:8001/api/v1/score'),
 }
 
-# ── Audio Pre-processing ─────────────────────────────────────
-
-TARGET_SAMPLE_RATE = 16000   # 16 kHz — standard for speech models
-TARGET_CHANNELS = 1          # mono
+TARGET_SAMPLE_RATE = 16000
+TARGET_CHANNELS = 1
 
 
 def convert_audio_to_16k(input_path: str) -> str:
@@ -38,11 +35,11 @@ def convert_audio_to_16k(input_path: str) -> str:
     output_path = f"{base}_16k.wav"
 
     cmd = [
-        "ffmpeg", "-y",            # overwrite without asking
-        "-i", input_path,          # input
+        "ffmpeg", "-y",
+        "-i", input_path,
         "-ar", str(TARGET_SAMPLE_RATE),
         "-ac", str(TARGET_CHANNELS),
-        "-sample_fmt", "s16",      # 16-bit PCM
+        "-sample_fmt", "s16",
         "-f", "wav",
         output_path,
     ]
@@ -78,8 +75,6 @@ def convert_audio_to_16k(input_path: str) -> str:
         logger.warning(f"⚠️ Audio conversion error: {exc} — using original file")
         return input_path
 
-
-# ── Temp file cleanup ─────────────────────────────────────────
 
 def cleanup_audio_files(*paths):
     """Delete temporary audio files from disk."""
@@ -167,21 +162,13 @@ def process_refund_task(task_id, rate_limit_user_id):
     return execute_task_refund(task_id, rate_limit_user_id)
 
 
-# ── Celery Task ───────────────────────────────────────────────
-
 @shared_task(bind=True, max_retries=2, default_retry_delay=5, queue='queue_ai')
 def process_audio_task(self, assessment_id, file_path, target_text='', language='zh', user_id=None, rate_limit_user_id=None, duration_limit=30, **kwargs):
     """
-    Reads an audio file from local path and sends it to ai-service-zh.
-      - 'zh' → ai-service-zh (Sherpa-ONNX)
-
-    Pipeline:
-      1. Convert audio → 16 kHz mono WAV (ffmpeg)
-      2. Send to AI service
-      3. Store result
-      4. Cleanup all temp audio files
+    Convert audio to 16 kHz mono WAV, send it to ai-service-zh (FunASR Paraformer-zh),
+    store the result, and clean up temporary audio files.
     """
-    converted_path = None  # track for cleanup
+    converted_path = None
     is_retrying = False
 
     try:
@@ -225,11 +212,9 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
     task.save(update_fields=['status'])
 
     try:
-        # ── Pre-validation of file ──
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"Audio file not found at {file_path}")
 
-        # ── Duration check using ffprobe ──
         import subprocess
         duration = 0
         has_error = False
@@ -256,7 +241,6 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
             error_msg = f'Lỗi phân tích cấu pháp tệp tin: {str(e)}'
 
         if has_error:
-            # Clean up files & Refund
             try:
                 if task.audio_file and os.path.exists(task.audio_file.path):
                     task.audio_file.delete()
@@ -268,7 +252,6 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
             task.error_message = error_msg
             task.save(update_fields=['status', 'error_message'])
             
-            # Notify failure
             ws_notify(
                 user_id=user_id,
                 event_type='score_failed',
@@ -281,16 +264,13 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
             )
             return {"error": error_msg, "status": "failed", "reason": "invalid_audio"}
 
-        # Determine the AI service URL based on language
         ai_service_url = AI_SERVICE_URLS.get(language)
         if not ai_service_url:
             raise ValueError(f"Unsupported language: {language}")
 
-        # ── Step 1: Convert to 16 kHz mono WAV ──
         converted_path = convert_audio_to_16k(file_path)
-        send_path = converted_path  # use converted file for inference
+        send_path = converted_path
 
-        # ── Step 2: Send to AI service ──
         with open(send_path, 'rb') as f:
             files = {'audio_file': (os.path.basename(send_path), f, 'audio/wav')}
             data = {}
@@ -301,11 +281,10 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
                 ai_service_url,
                 files=files,
                 data=data,
-                timeout=60,  # 60s — accounts for tunnel latency + GPU inference time
+                timeout=60,  # accounts for tunnel latency + GPU inference time
             )
 
-        # ── Handle AI service errors by status code ──
-        # Lỗi Client (400) -> Không hoàn dung lượng
+        # Client error (400): do not refund rate limit quota
         if response.status_code == 400:
             error_detail = response.json().get('detail', 'Invalid audio input')
             logger.warning(f"⚠️ AI service ({language}) returned 400: {error_detail}")
@@ -313,7 +292,6 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
             task.error_message = error_detail
             task.save(update_fields=['status', 'error_message'])
             
-            # Gửi thông báo WebSocket thất bại
             ws_notify(
                 user_id=user_id,
                 event_type='score_failed',
@@ -335,10 +313,8 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
         response.raise_for_status()
         score_data = response.json()
 
-        # ── Step 3: Store result ──
         task.result_data = score_data
 
-        # Extract the headline score for quick access
         if isinstance(score_data, dict):
             score = (
                 score_data.get('overall_score')
@@ -355,9 +331,7 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
 
         logger.warning(f"✅ Assessment {assessment_id} ({language}) - Score: {task.score}")
 
-        # ── Step 3.5: Save to Persistent Storage (GCS Bucket) ──
         try:
-            # Determine folder name (user_id if available, else anonymous)
             raw_user_identifier = str(user_id).split(':')[-1] if user_id else "anonymous"
             user_folder = str(task.user.id) if task.user else raw_user_identifier
             
@@ -367,10 +341,8 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
             gcs_audio_blob = f"assessments/{user_folder}/{assessment_id}{ext}"
             gcs_json_blob = f"assessments/{user_folder}/{assessment_id}.json"
             
-            # Upload original audio file to GCS
             upload_to_gcs(file_path, gcs_audio_blob, bucket_name)
             
-            # Write JSON data locally temporarily
             temp_json_path = f"{file_path}.json"
             json_data = {
                 "id": str(task.id),
@@ -382,17 +354,13 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
             with open(temp_json_path, 'w', encoding='utf-8') as f:
                 json.dump(json_data, f, ensure_ascii=False, indent=4)
             
-            # Upload JSON data to GCS
             upload_to_gcs(temp_json_path, gcs_json_blob, bucket_name)
-            
-            # Clean up temporary JSON file
             cleanup_audio_files(temp_json_path)
             
             logger.info(f"💾 Saved permanent files to GCS gs://{bucket_name}/assessments/{user_folder}/")
         except Exception as perm_err:
             logger.error(f"⚠️ Failed to save permanent files to GCS: {perm_err}")
 
-        # Notify user via WebSocket
         ws_notify(
             user_id=user_id,
             event_type='score_complete',
@@ -414,10 +382,8 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
         task.error_message = f"Audio file not found: {str(exc)}"
         task.save(update_fields=['status', 'error_message'])
         
-        # Execute refund atomically
         execute_task_refund(str(assessment_id), rate_limit_user_id)
         
-        # Gửi thông báo WebSocket thất bại
         try:
             ws_notify(
                 user_id=user_id,
@@ -442,10 +408,8 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
             task.error_message = error_msg
             task.save(update_fields=['status', 'error_message'])
             
-            # Execute refund atomically
             execute_task_refund(str(assessment_id), rate_limit_user_id)
             
-            # Gửi thông báo WebSocket thất bại
             try:
                 ws_notify(
                     user_id=user_id,
@@ -490,8 +454,7 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
                 return {"status": "error", "reason": "system_max_retries_exhausted"}
 
     finally:
-        # ── Step 4: Always cleanup temp audio files ──
-        # Do not delete the original file_path if we are retrying, so subsequent runs still have the audio
+        # Keep original file_path while retrying so subsequent runs can reuse it
         if is_retrying:
             cleanup_audio_files(converted_path)
         else:

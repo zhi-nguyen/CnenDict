@@ -35,7 +35,6 @@ class GenerateExerciseView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 1. Check DB Cache & User History
         exercises = FlashcardExercise.objects.filter(word=word, lang=lang)
         completed_ids = list(UserFlashcardHistory.objects.filter(
             user=request.user, word=word, lang=lang
@@ -97,7 +96,6 @@ class GenerateExerciseView(APIView):
                     'exercises': data
                 })
 
-        # 2. Check Redis Processing flag
         cache_key = f"flashcard_ex:{word}:{lang}"
         processing_status = cache.get(cache_key)
         if processing_status and processing_status.get('status') == 'processing':
@@ -106,14 +104,12 @@ class GenerateExerciseView(APIView):
                 'task_id': processing_status.get('task_id')
             }, status=status.HTTP_202_ACCEPTED)
 
-        # 3. Trigger Async Celery Task
         user_id = str(request.user.id)
         task = generate_exercises_task.apply_async(
             args=[word, lang],
             kwargs={'user_id': user_id}
         )
         
-        # Save processing status for 5 minutes
         cache.set(cache_key, {'status': 'processing', 'task_id': task.id}, timeout=300)
 
         return Response({
@@ -148,7 +144,6 @@ class CheckWritingView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Language validation
         if not re.search(r'[\u4e00-\u9fff]', sentence):
             return Response(
                 {"error": "Vui lòng viết câu bằng tiếng Trung (chữ Hán)."},
@@ -160,7 +155,6 @@ class CheckWritingView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Character count validation (limit 30)
         word_count = len(sentence.replace(' ', ''))
         limit_msg = "Câu viết tiếng Trung không được vượt quá 30 chữ."
 
@@ -200,7 +194,6 @@ class CheckWritingView(APIView):
                     status=status.HTTP_402_PAYMENT_REQUIRED
                 )
 
-        # Create WritingTask database log entry
         task_obj = WritingTask.objects.create(
             user=request.user,
             task_type='deep_practice',
@@ -328,7 +321,6 @@ class CheckGeneralWritingView(APIView):
                     status=status.HTTP_402_PAYMENT_REQUIRED
                 )
 
-        # Create WritingTask database log entry
         task_obj = WritingTask.objects.create(
             user=request.user,
             task_type='general',

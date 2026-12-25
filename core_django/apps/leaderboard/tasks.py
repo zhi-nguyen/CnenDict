@@ -29,7 +29,6 @@ def refresh_all_leaderboards():
         except Exception as e:
             logger.error(f"Error refreshing leaderboard for lang={lang}: {e}", exc_info=True)
             
-    # Tự động dọn dẹp các snapshot cũ
     cleanup_old_snapshots()
     logger.info("Leaderboard refresh completed.")
 
@@ -48,7 +47,6 @@ def refresh_coin_leaderboard(lang: str, balance_type: str):
         user = wallet.user
         current_balance = wallet.paid_balance if balance_type == 'paid' else wallet.free_balance
         
-        # Tính điểm đã tiêu dùng (amount < 0) của wallet này
         spent_amount = CoinTransaction.objects.filter(
             wallet=wallet,
             balance_type=balance_type,

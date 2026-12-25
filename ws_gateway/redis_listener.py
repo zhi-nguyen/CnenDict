@@ -41,7 +41,6 @@ async def _listen_text(pubsub, manager):
                 logger.warning(f"Message missing user_id: {data}")
                 continue
 
-            # Forward to all WebSocket connections of this user
             await manager.send_personal_message(data, str(user_id))
 
         except json.JSONDecodeError:
@@ -63,12 +62,10 @@ async def _listen_binary(pubsub, manager):
             continue
 
         try:
-            # Extract user_id from channel name: b"ws:audio:{user_id}"
             channel = raw_message["channel"]
             if isinstance(channel, bytes):
                 channel = channel.decode("utf-8")
 
-            # Parse user_id from "ws:audio:{user_id}"
             parts = channel.split(":", 2)
             if len(parts) != 3:
                 logger.warning(f"Unexpected audio channel format: {channel}")
@@ -77,7 +74,6 @@ async def _listen_binary(pubsub, manager):
             user_id = parts[2]
             audio_data = raw_message["data"]
 
-            # Forward raw binary audio to WebSocket client
             await manager.send_binary_message(audio_data, user_id)
 
         except Exception as e:
@@ -91,7 +87,6 @@ async def redis_listener(manager):
     """
     while True:
         try:
-            # Text client — for JSON messages (decode_responses=True)
             text_redis = aioredis.from_url(
                 REDIS_URL,
                 decode_responses=True,
@@ -102,7 +97,7 @@ async def redis_listener(manager):
             await text_pubsub.subscribe(TEXT_CHANNEL)
             logger.info(f"Subscribed to Redis text channel: {TEXT_CHANNEL}")
 
-            # Binary client — for audio data (decode_responses=False to keep raw bytes)
+            # Keep raw MP3 bytes undecoded
             binary_redis = aioredis.from_url(
                 REDIS_URL,
                 decode_responses=False,
@@ -113,7 +108,6 @@ async def redis_listener(manager):
             await binary_pubsub.psubscribe(AUDIO_CHANNEL_PATTERN)
             logger.info(f"Subscribed to Redis binary channel pattern: {AUDIO_CHANNEL_PATTERN}")
 
-            # Run both listeners concurrently
             await asyncio.gather(
                 _listen_text(text_pubsub, manager),
                 _listen_binary(binary_pubsub, manager),

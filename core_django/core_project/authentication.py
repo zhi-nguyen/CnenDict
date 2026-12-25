@@ -16,11 +16,10 @@ class CookieJWTAuthentication(JWTAuthentication):
         raw_token = None
 
         if header is None:
-            # Try to extract the access token from cookies
             access_cookie_name = settings.SIMPLE_JWT.get('AUTH_COOKIE', 'access_token')
             raw_token = request.COOKIES.get(access_cookie_name)
             
-            # If the token is found in the cookie, enforce CSRF protection (since cookies are automatically sent)
+            # Enforce CSRF when authenticating via cookies (browsers attach them automatically)
             if raw_token and settings.SIMPLE_JWT.get('AUTH_COOKIE_USE_CSRF', False):
                 self.enforce_csrf(request)
         else:
@@ -44,13 +43,10 @@ class CookieJWTAuthentication(JWTAuthentication):
         """
         csrf_middleware = CsrfViewMiddleware(lambda req: None)
         
-        # Populate session/meta fields required by CsrfViewMiddleware
         csrf_middleware.process_request(request)
         
-        # Returns None if CSRF validation passes, otherwise returns a HttpResponseForbidden with the error details
         reason = csrf_middleware.process_view(request, None, (), {})
         
         if reason:
             logger.warning(f"CSRF verification failed: {reason.content.decode('utf-8', errors='ignore')}")
-            # Raise an AuthenticationFailed exception so DRF returns a 403 Forbidden
             raise AuthenticationFailed('CSRF verification failed.')

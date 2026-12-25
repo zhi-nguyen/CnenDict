@@ -60,9 +60,8 @@ def ws_notify(user_id, event_type: str, title: str, payload: dict = None, persis
         expires_at: Expiration datetime for the notification interaction.
     """
     if not user_id:
-        return  # No user to notify
+        return
 
-    # Guard: Cảnh báo nếu gọi từ ngoài Celery worker context
     try:
         from celery import current_task
         if current_task is None:
@@ -82,7 +81,6 @@ def ws_notify(user_id, event_type: str, title: str, payload: dict = None, persis
     is_guest = str(user_id).startswith('guest_')
     notification_id = None
 
-    # Step 1: Persist to database (Only for registered users)
     if not is_guest and persist:
         try:
             from apps.notifications.models import Notification
@@ -97,11 +95,9 @@ def ws_notify(user_id, event_type: str, title: str, payload: dict = None, persis
         except Exception as e:
             logger.error(f"Failed to save notification to DB: {e}")
 
-    # Transient ID generation for un-persisted notification events
     if notification_id is None:
         notification_id = str(uuid.uuid4())
 
-    # Step 2: Publish to Redis Pub/Sub for real-time delivery
     try:
         message = json.dumps({
             "id": notification_id,

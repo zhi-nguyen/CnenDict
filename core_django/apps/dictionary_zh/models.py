@@ -12,29 +12,23 @@ class ZhWord(models.Model):
     toneless_pinyin = models.CharField(max_length=100, db_index=True) # Pinyin không dấu (VD: ai)
     han_viet = models.CharField(max_length=100, blank=True, db_index=True) # Hán việt
     
-    # Dịch nghĩa
     translation_vi = models.TextField()
     translation_en = models.TextField(blank=True)
     
-    # Đặc tính ngôn ngữ
-    part_of_speech = models.JSONField(default=list) # Array ["verb", "noun"]
-    hsk_level = models.CharField(max_length=10, db_index=True) # "1", "2", "7-8-9"
+    part_of_speech = models.JSONField(default=list)
+    hsk_level = models.CharField(max_length=10, db_index=True)
     
-    # Thành phần cấu tạo (Sử dụng JSONField cho các mảng)
-    radical = models.JSONField(default=list) # Bộ thủ
-    stroke_number = models.JSONField(default=list) # Số nét
-    components = models.JSONField(default=list) # Thành phần chữ (List of lists)
+    radical = models.JSONField(default=list)
+    stroke_number = models.JSONField(default=list)
+    components = models.JSONField(default=list)
     
-    # Quan hệ & Phân loại
-    synonyms = models.JSONField(default=list) # Từ đồng nghĩa
-    antonyms = models.JSONField(default=list) # Từ trái nghĩa
-    tags = models.JSONField(default=list) # Semantic Tags (VD: ["情感", "喜欢"])
+    synonyms = models.JSONField(default=list)
+    antonyms = models.JSONField(default=list)
+    tags = models.JSONField(default=list)
     
-    # Thống kê độ phổ biến
     word_frequency = models.FloatField(default=0.0)
     popularity_rank = models.IntegerField(default=0)
     
-    # URL file âm thanh (nếu có)
     audio_url = models.URLField(max_length=500, blank=True)
     image_url = models.URLField(max_length=500, blank=True)
 
@@ -79,13 +73,9 @@ class ZhExample(models.Model):
         return self.chinese
 
     def save(self, *args, **kwargs):
-        # Lưu đối tượng trước để chắc chắn có ID
         super().save(*args, **kwargs)
-        
-        # Tiền xử lý: Dùng jieba cắt từ tiếng Trung và nối bằng khoảng trắng
         tokenized_chinese = " ".join(jieba.cut(self.chinese))
-        
-        # Cập nhật trường search_vector bằng query update() để tránh đệ quy save()
+        # Use update() instead of save() to avoid recursion
         ZhExample.objects.filter(pk=self.pk).update(
             search_vector=SearchVector(Value(tokenized_chinese), config='simple')
         )

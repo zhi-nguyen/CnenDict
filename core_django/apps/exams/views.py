@@ -32,10 +32,8 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
         return 'exam_fetch'
 
     def get_serializer_class(self):
-        # List view uses a lightweight serializer (no sections/questions included)
         if self.action == 'list':
             return ExamListSerializer
-        # Detail view includes the full nested structure
         return ExamSerializer
 
     def list(self, request, *args, **kwargs):
@@ -50,7 +48,7 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
         response = super().list(request, *args, **kwargs)
         if response.status_code == 200:
             import random
-            ttl = 24 * 3600 + random.randint(0, 1800)  # 24 hours + jitter
+            ttl = 24 * 3600 + random.randint(0, 1800)
             cache.set(cache_key, response.data, timeout=ttl)
         return response
 
@@ -92,7 +90,7 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
         response = super().retrieve(request, *args, **kwargs)
         if response.status_code == 200:
             import random
-            ttl = 24 * 3600 + random.randint(0, 1800)  # 24 hours + jitter
+            ttl = 24 * 3600 + random.randint(0, 1800)
             cache.set(cache_key, response.data, timeout=ttl)
         return response
 
@@ -122,20 +120,17 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
         if not exam_json_file:
             return Response({'error': 'Missing exam_json file'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # 1. Create a unique temp directory inside media root
         import_id = str(uuid.uuid4())
         temp_dir = os.path.join(settings.MEDIA_ROOT, 'temp_exam_imports', import_id)
         os.makedirs(os.path.join(temp_dir, 'images'), exist_ok=True)
 
         try:
-            # 2. Save JSON file
             json_name = exam_json_file.name
             json_path = os.path.join(temp_dir, json_name)
             with open(json_path, 'wb') as f:
                 for chunk in exam_json_file.chunks():
                     f.write(chunk)
 
-            # 3. Save Audio file (if provided)
             audio_name = None
             if audio_file:
                 audio_name = audio_file.name
@@ -144,7 +139,6 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
                     for chunk in audio_file.chunks():
                         f.write(chunk)
 
-            # 4. Save Image Mapping file (if provided)
             mapping_name = None
             if image_mapping_file:
                 mapping_name = image_mapping_file.name
@@ -153,7 +147,6 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
                     for chunk in image_mapping_file.chunks():
                         f.write(chunk)
 
-            # 5. Save images (if provided)
             images_names = []
             for img in images:
                 img_name = img.name
@@ -163,7 +156,6 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
                     for chunk in img.chunks():
                         f.write(chunk)
 
-            # 6. Trigger background task
             task = import_full_exam_task.delay(
                 temp_dir=temp_dir,
                 exam_json_name=json_name,
@@ -178,7 +170,6 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
             }, status=status.HTTP_202_ACCEPTED)
 
         except Exception as e:
-            # Cleanup temp directory if saving files failed
             import shutil
             if os.path.exists(temp_dir):
                 shutil.rmtree(temp_dir)

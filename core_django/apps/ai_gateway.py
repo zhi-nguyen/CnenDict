@@ -67,7 +67,6 @@ class AIFallbackGateway:
             except Exception:
                 tier = 'Free'
             
-        # Truy vấn cấu hình từ DB
         from apps.subscriptions.models import VolumeLimitConfig
         try:
             config = VolumeLimitConfig.objects.filter(tier__iexact=tier).first()
@@ -110,11 +109,10 @@ class AIFallbackGateway:
             msg = f"Từ khóa vượt quá độ dài cho phép ({max_limit} {'ký tự' if mode == 'zh' else 'từ'})."
             return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Chạy hàm callback để kiểm tra DB Hit & Lưu dữ liệu vào closure container
         db_hit = db_lookup_func()
 
         if query and not db_hit:
-            # 1. Xác định hướng dịch thuật (chỉ hỗ trợ zh <-> vi)
+            # Direction is restricted to zh <-> vi
             has_latin = bool(re.search(r'[a-zA-Z]', query))
             has_chinese = bool(re.search(r'[\u4e00-\u9fff]', query))
             if has_chinese and not has_latin:
@@ -122,7 +120,6 @@ class AIFallbackGateway:
             else:
                 direction = 'vi_zh'
 
-            # Tra cứu bộ nhớ đệm AI (Redis Cache)
             import hashlib
             hashed_query = hashlib.md5(query.encode('utf-8')).hexdigest()
             ai_cache_key = f"{cache_key_prefix}:{direction}:{hashed_query}"
@@ -134,10 +131,9 @@ class AIFallbackGateway:
                 if cached_data.get('status') == 'processing':
                     return Response({"status": "PENDING", "task_id": cached_data['task_id']}, status=status.HTTP_202_ACCEPTED)
 
-            # Khống chế giới hạn Conditional Rate Limit theo Tier tài khoản (Tránh throttling khi tìm kiếm chuỗi ký tự dài)
             user = request.user
             if not user or not user.is_authenticated:
-                ai_limit = 15  # Guest: 15 lần/phút
+                ai_limit = 15
                 user_tier = 'Guest'
             else:
                 try:
@@ -147,13 +143,13 @@ class AIFallbackGateway:
                 
                 tier_lower = user_tier.lower()
                 if tier_lower == 'plus':
-                    ai_limit = 60   # Plus: 60 lần/phút
+                    ai_limit = 60
                 elif tier_lower == 'pro':
-                    ai_limit = 100  # Pro: 100 lần/phút
+                    ai_limit = 100
                 elif tier_lower == 'premium':
-                    ai_limit = 120  # Premium: 120 lần/phút
+                    ai_limit = 120
                 else:
-                    ai_limit = 30   # Free: 30 lần/phút
+                    ai_limit = 30
 
             ident = f"user_{user.id}" if user and user.is_authenticated else f"ip_{cls.get_client_ip(request)}"
             ai_throttle_key = f"throttle:ai_fallback:{ident}"
@@ -254,7 +250,7 @@ class AIFallbackGateway:
                 "error": msg
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        # ── Tầng 0: Tra cứu cơ sở dữ liệu đồng bộ (Chỉ áp dụng khi dịch Trung -> Việt) ──
+        # Tier 0: synchronous DB lookup for zh -> vi exact matches
         if direction == 'zh_vi':
             q_lower = text_input.lower().strip()
             from apps.dictionary_zh.models import ZhWord, ZhExample
@@ -308,15 +304,15 @@ class AIFallbackGateway:
                 if cached_data.get('status') == 'processing':
                     return Response({"status": "PENDING", "task_id": cached_data['task_id']}, status=status.HTTP_202_ACCEPTED)
 
-        # ── Tầng 2: Kiểm soát Tốc độ gọi dịch thuật thực tế (Rate Limit) ──
+        # Tier 2: per-tier translation rate limit (requests/minute)
         if user_tier.lower() == 'guest':
-            trans_limit = 10  # Guest: 10 lần/phút
+            trans_limit = 10
         elif user_tier.lower() == 'free':
-            trans_limit = 20  # Free: 20 lần/phút
+            trans_limit = 20
         elif user_tier.lower() == 'plus':
-            trans_limit = 45  # Plus: 45 lần/phút
+            trans_limit = 45
         else:
-            trans_limit = 90  # Pro, Premium: 90 lần/phút
+            trans_limit = 90
 
         ident = f"user_{user.id}" if user and user.is_authenticated else f"ip_{cls.get_client_ip(request)}"
         trans_throttle_key = f"throttle:trans_fallback:{ident}"
