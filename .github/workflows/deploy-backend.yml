@@ -1,4 +1,4 @@
-name: Deploy Django Backend to Azure VPS
+name: Deploy Django Backend to Amazon Lightsail VPS
 
 on:
   push:
@@ -46,7 +46,7 @@ jobs:
         run: flake8 core_django --count --select=E9,F63,F7,F82 --show-source --statistics
 
   deploy:
-    name: Deploy to Azure VPS
+    name: Deploy to Lightsail VPS
     needs: lint
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -54,13 +54,13 @@ jobs:
       - name: Deploy to VPS via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.AZURE_VPS_HOST }}
-          username: ${{ secrets.AZURE_VPS_USER }}
-          key: ${{ secrets.AZURE_SSH_KEY }}
+          host: ${{ secrets.LIGHTSAIL_VPS_HOST }}
+          username: ${{ secrets.LIGHTSAIL_VPS_USER }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
           port: 22
           script: |
             # Di chuyển vào thư mục dự án trên VPS
-            cd ${{ secrets.AZURE_VPS_PATH }}
+            cd ${{ secrets.LIGHTSAIL_VPS_PATH }}
             
             # Cập nhật code mới nhất từ repository
             echo "Fetching and pulling latest code..."
