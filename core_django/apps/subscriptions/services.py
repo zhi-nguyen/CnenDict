@@ -24,13 +24,10 @@ def get_sepay_account_name():
     return getattr(settings, 'SEPAY_ACCOUNT_NAME', '')
 
 def get_sepay_order_prefix():
-    return getattr(settings, 'SEPAY_ORDER_PREFIX', 'CNEN')
+    return getattr(settings, 'SEPAY_ORDER_PREFIX', '')
 
 def get_sepay_payment_timeout_minutes():
-    try:
-        return int(getattr(settings, 'SEPAY_PAYMENT_TIMEOUT_MINUTES', 15))
-    except (ValueError, TypeError):
-        return 15
+    return int(getattr(settings, 'SEPAY_PAYMENT_TIMEOUT_MINUTES', 0))
 
 
 class BasePaymentService:
@@ -230,11 +227,11 @@ class SePayPaymentService:
         account_number = get_sepay_account_number()
         account_name = get_sepay_account_name()
 
-        # VietQR image URL format:
-        # https://img.vietqr.io/image/{bankCode}-{accountNumber}-<template>.png
-        # ?amount={amount}&addInfo={content}&accountName={name}
+        vietqr_base = getattr(settings, 'VIETQR_BASE_URL', '')
+        if not vietqr_base:
+            raise ValueError("VIETQR_BASE_URL environment variable must be set.")
         qr_url = (
-            f"https://img.vietqr.io/image/"
+            f"{vietqr_base}"
             f"{bank_code}-{account_number}-compact2.png"
             f"?amount={int(order.amount)}"
             f"&addInfo={order.transfer_content}"

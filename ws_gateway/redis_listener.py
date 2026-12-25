@@ -14,7 +14,9 @@ import redis.asyncio as aioredis
 
 logger = logging.getLogger(__name__)
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
+REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+if not REDIS_URL:
+    raise ValueError("Missing required environment variable: REDIS_URL")
 TEXT_CHANNEL = "ws:notifications"
 AUDIO_CHANNEL_PATTERN = "ws:audio:*"
 

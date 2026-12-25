@@ -204,7 +204,7 @@ from firebase_admin import credentials, auth as firebase_auth
 
 logger = logging.getLogger(__name__)
 
-firebase_key_path = os.path.join(settings.BASE_DIR, 'cnen-auth-key.json')
+firebase_key_path = settings.FIREBASE_CREDENTIALS_PATH
 if not firebase_admin._apps:
     try:
         cred = credentials.Certificate(firebase_key_path)

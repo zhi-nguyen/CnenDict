@@ -16,7 +16,7 @@ from apps.subscriptions.middleware import refund_volume_limit
 logger = logging.getLogger(__name__)
 
 AI_SERVICE_URLS = {
-    'zh': os.environ.get('AI_SERVICE_ZH_URL', 'http://ai-service-zh:8001/api/v1/score'),
+    'zh': os.environ.get('AI_SERVICE_ZH_URL') or getattr(settings, 'AI_SERVICE_ZH_URL', ''),
 }
 
 TARGET_SAMPLE_RATE = 16000
@@ -335,7 +335,9 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
             raw_user_identifier = str(user_id).split(':')[-1] if user_id else "anonymous"
             user_folder = str(task.user.id) if task.user else raw_user_identifier
             
-            bucket_name = os.environ.get('GS_BUCKET_NAME', 'cnen-bucket')
+            bucket_name = os.environ.get('GS_BUCKET_NAME') or getattr(settings, 'GS_BUCKET_NAME', '')
+            if not bucket_name:
+                raise ValueError("GS_BUCKET_NAME environment variable must be set for GCS upload.")
             ext = os.path.splitext(file_path)[1] or '.wav'
             
             gcs_audio_blob = f"assessments/{user_folder}/{assessment_id}{ext}"

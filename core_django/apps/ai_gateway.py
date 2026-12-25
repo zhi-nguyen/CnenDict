@@ -31,13 +31,20 @@ class AIFallbackGateway:
         else:
             sl, tl = 'auto', 'vi'
 
-        project_id = os.environ.get("GOOGLE_CLOUD_PROJECT", "project-99192cc3-792c-4507-b70")
+        from django.conf import settings
+
+        project_id = os.environ.get("GOOGLE_CLOUD_PROJECT") or getattr(settings, "GOOGLE_CLOUD_PROJECT", "")
+        if not project_id:
+            raise ValueError("GOOGLE_CLOUD_PROJECT environment variable must be set for Cloud Translation.")
+        location = os.environ.get("GOOGLE_CLOUD_TRANSLATE_LOCATION") or getattr(settings, "GOOGLE_CLOUD_TRANSLATE_LOCATION", "")
+        if not location:
+            raise ValueError("GOOGLE_CLOUD_TRANSLATE_LOCATION environment variable must be set for Cloud Translation.")
         
         credentials, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/cloud-platform'])
         auth_req = AuthRequest()
         credentials.refresh(auth_req)
 
-        url = f"https://translate.googleapis.com/v3/projects/{project_id}/locations/global:translateText"
+        url = f"https://translate.googleapis.com/v3/projects/{project_id}/locations/{location}:translateText"
         headers = {
             "Authorization": f"Bearer {credentials.token}",
             "Content-Type": "application/json"

@@ -26,7 +26,7 @@ def _move_temp_to_permanent(temp_url: str, lang: str) -> str:
     if settings.DEBUG and "localhost" in temp_url:
         return temp_url
 
-    bucket_name = getattr(settings, 'GS_BUCKET_NAME', 'cnen-bucket')
+    bucket_name = getattr(settings, 'GS_BUCKET_NAME', '')
     if not bucket_name or bucket_name not in temp_url:
         return temp_url
 
