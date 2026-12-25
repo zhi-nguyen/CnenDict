@@ -4,25 +4,27 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get('SECRET_KEY', 'replace-this-in-production')
-JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY', 'replace-this-in-production')
 
-DEBUG = os.environ.get('DJANGO_DEBUG', 'False').lower() in ('true', '1', 't')
+def _require_env(name: str) -> str:
+    value = os.environ.get(name, '').strip()
+    if not value:
+        raise ValueError(f"Missing required environment variable: {name}")
+    return value
 
-if not DEBUG:
-    if SECRET_KEY == 'replace-this-in-production':
-        raise ValueError("SECRET_KEY must be set in production environment!")
-    if JWT_SECRET_KEY == 'replace-this-in-production':
-        raise ValueError("JWT_SECRET_KEY must be set in production environment!")
 
-allowed_hosts_env = os.environ.get('ALLOWED_HOSTS', '')
-ALLOWED_HOSTS = [host.strip() for host in allowed_hosts_env.split(',') if host.strip()]
+def _get_list_env(name: str) -> list[str]:
+    raw = os.environ.get(name, '')
+    return [item.strip() for item in raw.split(',') if item.strip()]
 
+
+SECRET_KEY = _require_env('SECRET_KEY')
+JWT_SECRET_KEY = _require_env('JWT_SECRET_KEY')
+
+DEBUG = os.environ.get('DJANGO_DEBUG', '').lower() in ('true', '1', 't')
+
+ALLOWED_HOSTS = _get_list_env('ALLOWED_HOSTS')
 if not ALLOWED_HOSTS:
-    if DEBUG:
-        ALLOWED_HOSTS = ['localhost', '127.0.0.1', '0.0.0.0']
-    else:
-        raise ValueError("ALLOWED_HOSTS must be set in production environment!")
+    raise ValueError("Missing required environment variable: ALLOWED_HOSTS")
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -84,10 +86,10 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'core_project.wsgi.application'
 
-# PostgreSQL in Docker via DATABASE_URL; falls back to SQLite locally
+# PostgreSQL via DATABASE_URL
 DATABASES = {
     'default': dj_database_url.config(
-        default=f'sqlite:///{BASE_DIR / "db.sqlite3"}',
+        default=_require_env('DATABASE_URL'),
         conn_max_age=60,
     )
 }
@@ -105,20 +107,9 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Cookie-based credentials require explicit CORS/CSRF configuration
 CORS_ALLOW_CREDENTIALS = True
-_cors_origins = os.environ.get('CORS_ALLOWED_ORIGINS', '')
-CORS_ALLOWED_ORIGINS = [
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-]
-if _cors_origins:
-    CORS_ALLOWED_ORIGINS.extend([o.strip() for o in _cors_origins.split(',') if o.strip()])
-
-if not DEBUG:
-    CORS_ALLOWED_ORIGIN_REGEXES = [
-        r"^https:\/\/xiaoyue-dict-.*\.vercel\.app$",
-    ]
+CORS_ALLOWED_ORIGINS = _get_list_env('CORS_ALLOWED_ORIGINS')
+CORS_ALLOWED_ORIGIN_REGEXES = _get_list_env('CORS_ALLOWED_ORIGIN_REGEXES')
 
 CORS_EXPOSE_HEADERS = ['Retry-After']
 
@@ -127,16 +118,7 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
     'x-guest-id',
 ]
 
-# CSRF Trusted Origins (required for Django 4+ when behind reverse proxy)
-_csrf_origins = os.environ.get('CSRF_TRUSTED_ORIGINS', '')
-if _csrf_origins:
-    CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins.split(',') if o.strip()]
-else:
-    if not DEBUG:
-        CSRF_TRUSTED_ORIGINS = [
-            'https://cnendict.xyz',
-            'https://www.cnendict.xyz',
-        ]
+CSRF_TRUSTED_ORIGINS = _get_list_env('CSRF_TRUSTED_ORIGINS')
 
 # Cloudflare terminates SSL and forwards X-Forwarded-Proto
 if not DEBUG:
@@ -150,8 +132,8 @@ if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = 'DENY'
 
-CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://redis:6379/0')
-CELERY_RESULT_BACKEND = os.environ.get('CELERY_RESULT_BACKEND', 'redis://redis:6379/0')
+CELERY_BROKER_URL = _require_env('CELERY_BROKER_URL')
+CELERY_RESULT_BACKEND = _require_env('CELERY_RESULT_BACKEND')
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
@@ -189,7 +171,7 @@ CELERY_BEAT_SCHEDULE = {
 CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.redis.RedisCache',
-        'LOCATION': os.environ.get('REDIS_CACHE_URL', 'redis://:xiaoyue_redis_secret@redis:6379/1'),
+        'LOCATION': _require_env('REDIS_CACHE_URL'),
     }
 }
 
@@ -227,22 +209,37 @@ SIMPLE_JWT = {
     'AUTH_COOKIE_USE_CSRF': True,
 }
 
-XIAOYUE_DATA_ROOT = os.environ.get('XIAOYUE_DATA_ROOT', '/data')
+XIAOYUE_DATA_ROOT = os.environ.get('XIAOYUE_DATA_ROOT', '')
+AI_SERVICE_AVAILABLE = os.environ.get('AI_SERVICE_AVAILABLE', '').lower() == 'true'
+AI_SERVICE_ZH_URL = os.environ.get('AI_SERVICE_ZH_URL', '')
 
-AI_SERVICE_AVAILABLE = os.environ.get('AI_SERVICE_AVAILABLE', 'True').lower() == 'true'
+GOOGLE_CLOUD_PROJECT = os.environ.get('GOOGLE_CLOUD_PROJECT', '')
+GOOGLE_CLOUD_LOCATION = os.environ.get('GOOGLE_CLOUD_LOCATION', '')
+GOOGLE_CLOUD_TRANSLATE_LOCATION = os.environ.get('GOOGLE_CLOUD_TRANSLATE_LOCATION', '')
+IMAGEN_LOCATION = os.environ.get('IMAGEN_LOCATION', '')
+IMAGEN_MODEL_NAME = os.environ.get('IMAGEN_MODEL_NAME', '')
+GS_BUCKET_NAME = os.environ.get('GS_BUCKET_NAME', '')
+FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', '')
 
 SEPAY_WEBHOOK_SECRET = os.environ.get('SEPAY_WEBHOOK_SECRET', '')
 SEPAY_BANK_CODE = os.environ.get('SEPAY_BANK_CODE', '')
 SEPAY_ACCOUNT_NUMBER = os.environ.get('SEPAY_ACCOUNT_NUMBER', '')
 SEPAY_ACCOUNT_NAME = os.environ.get('SEPAY_ACCOUNT_NAME', '')
-SEPAY_ORDER_PREFIX = os.environ.get('SEPAY_ORDER_PREFIX', 'CNEN')
-SEPAY_PAYMENT_TIMEOUT_MINUTES = int(os.environ.get('SEPAY_PAYMENT_TIMEOUT_MINUTES', '15'))
+SEPAY_ORDER_PREFIX = os.environ.get('SEPAY_ORDER_PREFIX', '')
+SEPAY_PAYMENT_TIMEOUT_MINUTES = int(_require_env('SEPAY_PAYMENT_TIMEOUT_MINUTES'))
+VIETQR_BASE_URL = os.environ.get('VIETQR_BASE_URL', '')
 
-# Chat AI & RAG Configuration
-GEMINI_MODEL_NAME = os.environ.get('GEMINI_MODEL_NAME', 'gemini-2.5-flash')
-GEMINI_EMBEDDING_MODEL = os.environ.get('GEMINI_EMBEDDING_MODEL', 'text-embedding-004')
+TTS_DEFAULT_ZH_VOICE = os.environ.get('DEFAULT_ZH_VOICE', '')
+TTS_VOICE_ZH_FEMALE = os.environ.get('TTS_VOICE_ZH_FEMALE', '')
+TTS_VOICE_ZH_MALE = os.environ.get('TTS_VOICE_ZH_MALE', '')
+
+PDF_CJK_FONT_URL = os.environ.get('PDF_CJK_FONT_URL', '')
+HANZI_WRITER_CDN_URL = os.environ.get('HANZI_WRITER_CDN_URL', '')
+
+GEMINI_MODEL_NAME = os.environ.get('GEMINI_MODEL_NAME', '')
+GEMINI_EMBEDDING_MODEL = os.environ.get('GEMINI_EMBEDDING_MODEL', '')
 EMBEDDING_DIMENSIONS = 768
-CHAT_SUMMARY_CYCLE = int(os.environ.get('CHAT_SUMMARY_CYCLE', '6'))
-CHAT_RAG_THRESHOLD = int(os.environ.get('CHAT_RAG_THRESHOLD', '10'))
-CHAT_RAG_TOP_K = int(os.environ.get('CHAT_RAG_TOP_K', '3'))
-AZURE_SPEECH_CONFIDENCE_THRESHOLD = float(os.environ.get('AZURE_SPEECH_CONFIDENCE_THRESHOLD','0.6'))
+CHAT_SUMMARY_CYCLE = int(_require_env('CHAT_SUMMARY_CYCLE'))
+CHAT_RAG_THRESHOLD = int(_require_env('CHAT_RAG_THRESHOLD'))
+CHAT_RAG_TOP_K = int(_require_env('CHAT_RAG_TOP_K'))
+AZURE_SPEECH_CONFIDENCE_THRESHOLD = float(_require_env('AZURE_SPEECH_CONFIDENCE_THRESHOLD'))

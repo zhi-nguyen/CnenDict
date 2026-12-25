@@ -151,7 +151,7 @@ def update_word_comment_votes_on_delete(sender, instance, **kwargs):
 def cleanup_post_image_on_delete(sender, instance, **kwargs):
     """Xóa ảnh khỏi GCS khi bài viết bị xóa."""
     if instance.image_url:
-        bucket_name = getattr(settings, 'GS_BUCKET_NAME', 'cnen-bucket')
+        bucket_name = getattr(settings, 'GS_BUCKET_NAME', '')
         if bucket_name and f"/{bucket_name}/" in instance.image_url:
             try:
                 blob_name = instance.image_url.split(f"/{bucket_name}/", 1)[-1]

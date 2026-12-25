@@ -50,7 +50,10 @@ def register_chinese_font():
     if not os.path.exists(FONT_PATH):
         try:
             logger.info("Downloading ZCOOL XiaoWei font from Google Fonts...")
-            url = "https://github.com/google/fonts/raw/main/ofl/zcoolxiaowei/ZCOOLXiaoWei-Regular.ttf"
+            from django.conf import settings
+            url = getattr(settings, 'PDF_CJK_FONT_URL', '')
+            if not url:
+                raise ValueError("PDF_CJK_FONT_URL environment variable must be set to download CJK font.")
             r = requests.get(url, timeout=30)
             r.raise_for_status()
             with open(FONT_PATH, "wb") as f:
@@ -144,8 +147,12 @@ def get_char_stroke_data(char: str) -> Optional[dict]:
         except Exception as e:
             logger.error(f"Error reading cache for char '{char}': {e}")
             
-    # Fetch from CDN jsDelivr using httpx defensively
-    url = f"https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0/{char}.json"
+    from django.conf import settings
+    cdn_base = getattr(settings, 'HANZI_WRITER_CDN_URL', '').rstrip('/')
+    if not cdn_base:
+        logger.warning("HANZI_WRITER_CDN_URL not configured; cannot fetch stroke data.")
+        return None
+    url = f"{cdn_base}/{char}.json"
     try:
         with httpx.Client(timeout=5.0) as client:
             logger.info(f"Fetching stroke data for '{char}' from CDN...")

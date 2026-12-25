@@ -22,7 +22,9 @@ def get_redis_client():
     """Lazy-initialized Redis client singleton."""
     global _redis_client
     if _redis_client is None:
-        url = os.environ.get('CELERY_BROKER_URL', 'redis://redis:6379/0')
+        url = os.environ.get('CELERY_BROKER_URL', '')
+        if not url:
+            raise ValueError("CELERY_BROKER_URL environment variable must be set for WebSocket notifications.")
         _redis_client = redis.Redis.from_url(url)
     return _redis_client
 

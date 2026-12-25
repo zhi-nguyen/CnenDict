@@ -72,12 +72,12 @@ def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', 
         translated_text = None
         
         try:
-            from apps.core_shared.ai_client import get_genai_client
+            from apps.core_shared.ai_client import get_genai_client, get_gemini_model_name
             from google.genai import errors
             
             client = get_genai_client()
             response = client.models.generate_content(
-                model='gemini-2.5-flash',
+                model=get_gemini_model_name(),
                 contents=q_lower,
                 config={
                     'system_instruction': system_prompt

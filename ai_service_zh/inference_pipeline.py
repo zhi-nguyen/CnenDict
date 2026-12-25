@@ -20,8 +20,10 @@ logger = logging.getLogger(__name__)
 if torch.cuda.is_available():
     torch.cuda.set_per_process_memory_fraction(0.8, 0)
     logger.info("🔒 CUDA memory fraction set to 80% (~3.2 GB / 4 GB)")
-DEFAULT_MODEL = os.environ.get("FUNASR_MODEL", "paraformer-zh")
-DEFAULT_VAD_MODEL = os.environ.get("FUNASR_VAD_MODEL", "fsmn-vad")
+DEFAULT_MODEL = os.environ.get("FUNASR_MODEL", "").strip()
+DEFAULT_VAD_MODEL = os.environ.get("FUNASR_VAD_MODEL", "").strip()
+if not DEFAULT_MODEL or not DEFAULT_VAD_MODEL:
+    raise ValueError("FUNASR_MODEL and FUNASR_VAD_MODEL environment variables must be set.")
 
 
 class ChinesePronunciationScorer:

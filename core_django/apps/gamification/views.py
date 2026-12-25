@@ -504,8 +504,12 @@ class InitiateCoinPurchaseView(views.APIView):
         account_name = get_sepay_account_name()
 
         import urllib.parse
+        from django.conf import settings
+        vietqr_base = getattr(settings, 'VIETQR_BASE_URL', '')
+        if not vietqr_base:
+            return Response({"error": "Payment QR service is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         qr_url = (
-            f"https://img.vietqr.io/image/"
+            f"{vietqr_base}"
             f"{bank_code}-{account_number}-compact2.png"
             f"?amount={int(order.price)}"
             f"&addInfo={urllib.parse.quote(order.transfer_content)}"
