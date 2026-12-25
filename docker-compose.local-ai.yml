@@ -9,6 +9,9 @@ services:
       context: ./ai_service_zh
     ports:
       - "8001:8001"
+    environment:
+      - FUNASR_MODEL=${FUNASR_MODEL:?FUNASR_MODEL is required}
+      - FUNASR_VAD_MODEL=${FUNASR_VAD_MODEL:?FUNASR_VAD_MODEL is required}
     volumes:
       - ./ai_service_zh/models_cache:/app/models_cache
     healthcheck:
