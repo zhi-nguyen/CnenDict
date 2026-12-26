@@ -41,6 +41,6 @@ Pillow==12.2.0
 reportlab==5.0.0
 httpx==0.28.1
 svg.path==7.1
-edge-tts==7.2.8
+edge-tts>=7.3.0
 json_repair==0.61.3
 azure-cognitiveservices-speech==1.50.0
