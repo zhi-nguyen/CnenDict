@@ -43,4 +43,3 @@ httpx==0.28.1
 svg.path==7.1
 edge-tts>=7.3.0
 json_repair==0.61.3
-azure-cognitiveservices-speech==1.50.0

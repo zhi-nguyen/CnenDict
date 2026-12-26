@@ -115,9 +115,6 @@ Xóa JWT cookies.
 ### 1.9. `GET /users/ws-token/` [AUTH]
 Lấy short-lived token cho WebSocket connection.
 
-### 1.10. `GET /users/azure-speech-token/` [AUTH]
-Lấy Azure Speech SDK token cho phát âm realtime.
-
 ---
 
 ## 2. Dictionary ZH — Từ điển Tiếng Trung

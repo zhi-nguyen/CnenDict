@@ -5,12 +5,13 @@ protocol RPUSH hacks by calling Django ORM and Celery APIs directly.
 """
 
 import asyncio
+from contextlib import suppress
 import json
 import logging
-import os
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
+import edge_tts
 import json_repair
 from google.genai import types
 
@@ -18,13 +19,17 @@ from core_project.ws_utils import get_redis_client
 from .ai_agent import ChineseTutorAgent
 from .parser import StreamTutorParser
 from .prompts import MAX_HISTORY_TURNS, get_system_instruction
-from .tts_handler import _sanitize_text_for_audio, get_voice_presets
+from .tts_handler import _sanitize_text_for_audio, resolve_voice_preset
 
 logger = logging.getLogger(__name__)
 
 HISTORY_TTL_SECONDS = 30 * 24 * 60 * 60
 MAX_ACTIVE_HISTORY_MESSAGES = 20
 AUDIO_CHUNK_BYTES = 4096
+EDGE_TTS_AUDIO_CHUNK_TYPE = "audio"
+EVENT_AI_CHAT_CHUNK = "ai_chat_chunk"
+EVENT_AUDIO_SENTENCE_START = "audio_sentence_start"
+EVENT_AUDIO_SENTENCE_END = "audio_sentence_end"
 
 ZH_WUXIA_MAPPING = {
     "Sư huynh": "师兄",
@@ -89,70 +94,140 @@ def _resolve_honorifics(
     return user_honorific_zh, agent_self_ref_zh, user_honorific, agent_self_ref
 
 
-def _build_azure_speech_config():
-    try:
-        import azure.cognitiveservices.speech as speechsdk
-
-        azure_key = os.environ.get("AZURE_SPEECH_KEY") or os.environ.get("AZURE_SPEECH_STUDIO_KEY")
-        azure_region = os.environ.get("AZURE_SPEECH_REGION")
-        if not azure_key or not azure_region:
-            return None, None
-        speech_config = speechsdk.SpeechConfig(subscription=azure_key, region=azure_region)
-        speech_config.set_speech_synthesis_output_format(
-            speechsdk.SpeechSynthesisOutputFormat.Audio24Khz160KBitRateMonoMp3
-        )
-        return speechsdk, speech_config
-    except Exception as exc:
-        logger.warning(f"Azure Speech SDK unavailable: {exc}")
-        return None, None
-
-
-def _synthesize_sentence_audio(
-    speechsdk,
-    speech_config,
+async def _stream_sentence_audio(
+    redis_client,
+    audio_channel: str,
     sentence: str,
     emotion: str,
     learning_language: str,
-) -> Optional[bytes]:
-    if not speechsdk or not speech_config:
-        return None
-
-    presets = get_voice_presets(learning_language)
-    preset = presets.get(emotion, presets["neutral"])
+) -> None:
     tts_text = _sanitize_text_for_audio(sentence, learning_language)
+    if not tts_text:
+        return
     if learning_language == "zh" and not any("\u4e00" <= ch <= "\u9fff" for ch in tts_text):
-        return None
+        return
 
-    xml_lang = "zh-CN"
-    ssml = (
-        f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{xml_lang}'>"
-        f"<voice name='{preset['voice']}'>"
-        f"<prosody rate='{preset['rate']}' volume='{preset['volume']}'>{tts_text}</prosody>"
-        f"</voice></speak>"
+    preset = resolve_voice_preset(emotion, learning_language)
+    communicate = edge_tts.Communicate(
+        text=tts_text,
+        voice=preset["voice"],
+        rate=preset["rate"],
+        volume=preset["volume"],
+    )
+    async for chunk in communicate.stream():
+        if chunk.get("type") != EDGE_TTS_AUDIO_CHUNK_TYPE:
+            continue
+        audio_bytes = chunk.get("data")
+        if not audio_bytes:
+            continue
+        for idx in range(0, len(audio_bytes), AUDIO_CHUNK_BYTES):
+            await asyncio.to_thread(
+                redis_client.publish,
+                audio_channel,
+                audio_bytes[idx:idx + AUDIO_CHUNK_BYTES],
+            )
+
+
+async def _tts_worker(
+    tts_queue: "asyncio.Queue[Optional[tuple[str, str]]]",
+    redis_client,
+    user_id_str: str,
+    persona_id: Optional[str],
+    audio_channel: str,
+    learning_language: str,
+) -> None:
+    while True:
+        job = await tts_queue.get()
+        if job is None:
+            tts_queue.task_done()
+            break
+
+        sentence, chunk_emotion = job
+        was_cancelled = False
+        try:
+            await asyncio.to_thread(
+                _publish_json,
+                redis_client,
+                user_id_str,
+                EVENT_AUDIO_SENTENCE_START,
+                {"text": sentence, "persona_id": persona_id},
+            )
+            await _stream_sentence_audio(
+                redis_client=redis_client,
+                audio_channel=audio_channel,
+                sentence=sentence,
+                emotion=chunk_emotion,
+                learning_language=learning_language,
+            )
+        except asyncio.CancelledError:
+            was_cancelled = True
+            raise
+        except Exception as tts_err:
+            logger.error(f"Edge-TTS failed for sentence '{sentence}': {tts_err}")
+        finally:
+            if not was_cancelled:
+                await asyncio.to_thread(
+                    _publish_json,
+                    redis_client,
+                    user_id_str,
+                    EVENT_AUDIO_SENTENCE_END,
+                    {"text": sentence, "persona_id": persona_id},
+                )
+            tts_queue.task_done()
+
+
+async def _run_streaming_turn_with_tts(
+    agent: ChineseTutorAgent,
+    contents: List[types.Content],
+    gen_config: types.GenerateContentConfig,
+    parser: StreamTutorParser,
+    redis_client,
+    user_id_str: str,
+    persona_id: Optional[str],
+    audio_channel: str,
+    learning_language: str,
+) -> tuple[str, Any]:
+    tts_queue: asyncio.Queue[Optional[tuple[str, str]]] = asyncio.Queue()
+    worker_task = asyncio.create_task(
+        _tts_worker(
+            tts_queue=tts_queue,
+            redis_client=redis_client,
+            user_id_str=user_id_str,
+            persona_id=persona_id,
+            audio_channel=audio_channel,
+            learning_language=learning_language,
+        )
     )
 
-    class _PushCallback(speechsdk.audio.PushAudioOutputStreamCallback):
-        def __init__(self):
-            super().__init__()
-            self.audio_data = bytearray()
+    async def _on_chunk(chunk_text: str) -> None:
+        for sentence, chunk_emotion in parser.feed(chunk_text):
+            await asyncio.to_thread(
+                _publish_json,
+                redis_client,
+                user_id_str,
+                EVENT_AI_CHAT_CHUNK,
+                {
+                    "text": sentence,
+                    "emotion": chunk_emotion,
+                    "is_final": False,
+                    "persona_id": persona_id,
+                },
+            )
+            tts_queue.put_nowait((sentence, chunk_emotion))
 
-        def write(self, audio_buffer: memoryview) -> int:
-            self.audio_data.extend(audio_buffer)
-            return audio_buffer.nbytes
-
-        def close(self):
-            return None
-
-    callback = _PushCallback()
-    push_stream = speechsdk.audio.PushAudioOutputStream(callback)
-    audio_config = speechsdk.audio.AudioOutputConfig(stream=push_stream)
-    synthesizer = speechsdk.SpeechSynthesizer(speech_config=speech_config, audio_config=audio_config)
-    result = synthesizer.speak_ssml_async(ssml).get()
-    if result.reason == speechsdk.ResultReason.SynthesizingAudioCompleted:
-        return bytes(callback.audio_data)
-    if result.reason == speechsdk.ResultReason.Canceled:
-        logger.error(f"Azure Speech canceled: {result.cancellation_details.reason}")
-    return None
+    try:
+        full_response_text, usage = await _stream_gemini_response(
+            agent, contents, gen_config, _on_chunk
+        )
+        tts_queue.put_nowait(None)
+        await tts_queue.join()
+        await worker_task
+        return full_response_text, usage
+    except BaseException:
+        worker_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker_task
+        raise
 
 
 def _decode_redis_messages(raw_items: List[Any]) -> List[Dict[str, Any]]:
@@ -210,7 +285,12 @@ def _append_history(redis_client, history_key: str, message: Dict[str, Any]) -> 
     redis_client.expire(history_key, HISTORY_TTL_SECONDS)
 
 
-async def _stream_gemini_response(agent: ChineseTutorAgent, history: List[types.Content], config: types.GenerateContentConfig, on_chunk):
+async def _stream_gemini_response(
+    agent: ChineseTutorAgent,
+    history: List[types.Content],
+    config: types.GenerateContentConfig,
+    on_chunk: Callable[[str], Awaitable[None]],
+):
     stream = await agent.client.aio.models.generate_content_stream(
         model=agent.model_name,
         contents=history,
@@ -223,7 +303,7 @@ async def _stream_gemini_response(agent: ChineseTutorAgent, history: List[types.
         full_text += chunk_text
         if chunk.usage_metadata:
             usage = chunk.usage_metadata
-        on_chunk(chunk_text)
+        await on_chunk(chunk_text)
     return full_text, usage
 
 
@@ -294,41 +374,21 @@ def execute_chat_turn(
 
     _append_history(redis_client, history_key, {"role": "user", "content": user_text})
     parser = StreamTutorParser()
-    sentences_to_speak: List[tuple[str, str]] = []
-    speechsdk, speech_config = _build_azure_speech_config()
-
-    def _on_chunk(chunk_text: str) -> None:
-        for sentence, chunk_emotion in parser.feed(chunk_text):
-            _publish_json(redis_client, user_id_str, "ai_chat_chunk", {
-                "text": sentence,
-                "emotion": chunk_emotion,
-                "is_final": False,
-                "persona_id": persona_id,
-            })
-            sentences_to_speak.append((sentence, chunk_emotion))
 
     try:
-        full_response_text, usage = asyncio.run(_stream_gemini_response(agent, contents, gen_config, _on_chunk))
-
-        for sentence, chunk_emotion in sentences_to_speak:
-            _publish_json(redis_client, user_id_str, "audio_sentence_start", {
-                "text": sentence,
-                "persona_id": persona_id,
-            })
-            try:
-                audio_bytes = _synthesize_sentence_audio(
-                    speechsdk, speech_config, sentence, chunk_emotion, learning_language
-                )
-                if audio_bytes:
-                    for idx in range(0, len(audio_bytes), AUDIO_CHUNK_BYTES):
-                        redis_client.publish(audio_channel, audio_bytes[idx:idx + AUDIO_CHUNK_BYTES])
-            except Exception as tts_err:
-                logger.error(f"Azure Speech failed for sentence '{sentence}': {tts_err}")
-            finally:
-                _publish_json(redis_client, user_id_str, "audio_sentence_end", {
-                    "text": sentence,
-                    "persona_id": persona_id,
-                })
+        full_response_text, usage = asyncio.run(
+            _run_streaming_turn_with_tts(
+                agent=agent,
+                contents=contents,
+                gen_config=gen_config,
+                parser=parser,
+                redis_client=redis_client,
+                user_id_str=user_id_str,
+                persona_id=persona_id,
+                audio_channel=audio_channel,
+                learning_language=learning_language,
+            )
+        )
 
         result = json_repair.loads(full_response_text)
         if not isinstance(result, dict):
