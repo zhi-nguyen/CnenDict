@@ -387,3 +387,80 @@ class WritingTaskDetailView(APIView):
             'result': task.result_data,
             'error': task.error_message
         }, status=status.HTTP_200_OK)
+
+
+class ExplainWritingView(APIView):
+    """
+    POST /api/v1/flashcard/check-writing/explain/
+    Body: { "task_id"?: "...", "sentence"?: "...", "target_word"?: "...", "lang"?: "zh" }
+    Generates (and caches on WritingTask.result_data) a detailed Gemini explanation on demand.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        import logging
+        from .services import generate_writing_explanation
+
+        logger = logging.getLogger(__name__)
+        task_id = str(request.data.get('task_id') or '').strip()
+        lang = str(request.data.get('lang') or 'zh').strip()
+        sentence = str(request.data.get('sentence') or '').strip()
+        target_word = str(request.data.get('target_word') or '').strip()
+        weak_criteria = None
+        task_obj = None
+
+        if task_id:
+            task_obj = get_object_or_404(
+                WritingTask,
+                id=task_id,
+                user=request.user,
+                task_type='deep_practice',
+            )
+            sentence = task_obj.sentence
+            target_word = task_obj.target_word
+            lang = task_obj.lang
+            existing = task_obj.result_data if isinstance(task_obj.result_data, dict) else {}
+            if existing.get('explanation_loaded'):
+                return Response({
+                    'feedback': existing.get('feedback', ''),
+                    'suggestion': existing.get('suggestion', ''),
+                    'explanation_loaded': True,
+                    'needs_explanation': False,
+                }, status=status.HTTP_200_OK)
+            weak_criteria = existing.get('weak_criteria') or None
+
+        if not sentence or not target_word:
+            return Response(
+                {'error': 'Thiếu câu viết hoặc từ vựng mục tiêu để giải thích.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            explanation = generate_writing_explanation(
+                sentence=sentence,
+                target_word=target_word,
+                lang=lang,
+                weak_criteria=weak_criteria,
+            )
+        except Exception as exc:
+            logger.error(f"Failed generating writing explanation for user={request.user.id}: {exc}", exc_info=True)
+            return Response(
+                {'error': 'Không thể tạo giải thích lúc này. Vui lòng thử lại sau.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        if task_obj is not None:
+            merged = dict(task_obj.result_data) if isinstance(task_obj.result_data, dict) else {}
+            merged['feedback'] = explanation['feedback'] or merged.get('feedback', '')
+            merged['suggestion'] = explanation['suggestion']
+            merged['explanation_loaded'] = True
+            merged['needs_explanation'] = False
+            task_obj.result_data = merged
+            task_obj.save(update_fields=['result_data'])
+
+        return Response({
+            'feedback': explanation['feedback'],
+            'suggestion': explanation['suggestion'],
+            'explanation_loaded': True,
+            'needs_explanation': False,
+        }, status=status.HTTP_200_OK)
