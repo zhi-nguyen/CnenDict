@@ -586,8 +586,9 @@ def check_writing_task(
     except Exception as e:
         is_api_error = _is_genai_api_error(e)
         is_retryable = _is_rate_limit_error(e) if is_api_error else True
+        error_detail = str(e)
         public_error = _sanitize_error_message(e, MSG_WRITING_CHECK_FAILED)
-        logger.error(f"Error in check_writing_task: {e}")
+        logger.error(f"Error in check_writing_task: {error_detail}")
 
         retry_kwargs = dict(kwargs)
         retry_kwargs.update(
@@ -605,7 +606,7 @@ def check_writing_task(
                 user_id,
                 lang,
                 cost,
-                str(e),
+                error_detail,
                 user_error_msg=public_error,
             )
             if user_id:
@@ -694,8 +695,9 @@ Bạn phải trả về một đối tượng JSON hợp lệ duy nhất có c�
     except Exception as e:
         is_api_error = _is_genai_api_error(e)
         is_retryable = _is_rate_limit_error(e) if is_api_error else True
+        error_detail = str(e)
         public_error = _sanitize_error_message(e, MSG_GENERAL_WRITING_FAILED)
-        logger.error(f"Error in check_general_writing_task: {e}")
+        logger.error(f"Error in check_general_writing_task: {error_detail}")
 
         def _on_final_failure() -> None:
             handle_task_failure(
@@ -703,7 +705,7 @@ Bạn phải trả về một đối tượng JSON hợp lệ duy nhất có c�
                 user_id,
                 lang,
                 cost,
-                str(e),
+                error_detail,
                 user_error_msg=public_error,
             )
             if user_id:
