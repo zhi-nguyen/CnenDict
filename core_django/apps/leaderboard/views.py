@@ -30,8 +30,8 @@ class LeaderboardView(views.APIView):
         if board_type not in valid_board_types:
             return Response({"detail": f"Invalid board_type. Valid values: {valid_board_types}"}, status=status.HTTP_400_BAD_REQUEST)
 
-        if lang not in ('zh', 'en'):
-            return Response({"detail": "Invalid lang. Valid values: 'zh', 'en'"}, status=status.HTTP_400_BAD_REQUEST)
+        if lang != 'zh':
+            return Response({"detail": "Invalid lang. Valid value: 'zh'"}, status=status.HTTP_400_BAD_REQUEST)
 
         is_authenticated = request.user and request.user.is_authenticated
 

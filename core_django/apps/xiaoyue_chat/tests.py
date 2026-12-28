@@ -169,6 +169,51 @@ class TestConcurrentEdgeTtsPipeline(unittest.TestCase):
             ],
         )
 
+    def test_pipeline_skips_non_chinese_chunks_and_tts(self):
+        class FakeParser:
+            def feed(self, chunk_text):
+                if chunk_text == "bad":
+                    return [("System operational.", "neutral")]
+                return [("你好！", "happy")]
+
+        async def fake_stream_gemini(agent, history, config, on_chunk):
+            await on_chunk("bad")
+            await on_chunk("good")
+            return "{}", None
+
+        events = []
+
+        def fake_publish_json(redis_client, user_id, msg_type, payload):
+            events.append((msg_type, payload.get("text")))
+
+        with patch.object(chat_runner, "_stream_gemini_response", side_effect=fake_stream_gemini):
+            with patch.object(chat_runner, "_stream_sentence_audio") as mock_audio:
+                with patch.object(chat_runner, "_publish_json", side_effect=fake_publish_json):
+                    asyncio.run(
+                        chat_runner._run_streaming_turn_with_tts(
+                            agent=MagicMock(),
+                            contents=[],
+                            gen_config=MagicMock(),
+                            parser=FakeParser(),
+                            redis_client=MagicMock(),
+                            user_id_str="u1",
+                            persona_id="p1",
+                            audio_channel="ws:audio:u1",
+                            learning_language="zh",
+                        )
+                    )
+
+        mock_audio.assert_called_once()
+        self.assertEqual(mock_audio.call_args.kwargs["sentence"], "你好！")
+        self.assertEqual(
+            events,
+            [
+                ("ai_chat_chunk", "你好！"),
+                ("audio_sentence_start", "你好！"),
+                ("audio_sentence_end", "你好！"),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -188,9 +188,8 @@ class CheckWritingView(APIView):
                     note=f"Luyện viết sâu AI: {sentence[:30]}..."
                 )
             except InsufficientCoinsError:
-                lang_name = "Linh Thạch" if lang == "zh" else "Coin"
                 return Response(
-                    {"error": f"Không đủ {lang_name} để kiểm tra bài viết (Cần {cost} {lang_name}). Hãy tích lũy thêm điểm!"},
+                    {"error": f"Không đủ Linh Thạch để kiểm tra bài viết (Cần {cost} Linh Thạch). Hãy tích lũy thêm điểm!"},
                     status=status.HTTP_402_PAYMENT_REQUIRED
                 )
 
@@ -315,9 +314,8 @@ class CheckGeneralWritingView(APIView):
                     note=f"Luyện viết tự do AI: {sentence[:30]}..."
                 )
             except InsufficientCoinsError:
-                lang_name = "Linh Thạch" if lang == "zh" else "Coin"
                 return Response(
-                    {"error": f"Không đủ {lang_name} để chấm điểm bài viết này (Cần {cost} {lang_name}). Hãy tích lũy thêm điểm!"},
+                    {"error": f"Không đủ Linh Thạch để chấm điểm bài viết này (Cần {cost} Linh Thạch). Hãy tích lũy thêm điểm!"},
                     status=status.HTTP_402_PAYMENT_REQUIRED
                 )
 

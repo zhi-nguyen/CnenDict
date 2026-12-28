@@ -27,7 +27,7 @@ class ChatPersona(models.Model):
     avatar_emoji = models.CharField(max_length=20)
     avatar_url = models.URLField(max_length=500, null=True, blank=True)
     context_setting = models.CharField(max_length=50)  # 'wuxia', 'modern', 'academic'
-    learning_language = models.CharField(max_length=10)  # 'zh', 'en'
+    learning_language = models.CharField(max_length=10)  # 'zh'
     user_level = models.CharField(max_length=50)
     user_honorific = models.CharField(max_length=100)
     agent_self_ref = models.CharField(max_length=100)

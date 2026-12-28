@@ -279,7 +279,7 @@ class NotebookExportPDFView(APIView):
     def _handle_export(self, request, notebook_id):
         # 1. Xác thực và truy vấn dữ liệu từ vựng thuộc sổ tay
         notebook = get_object_or_404(Notebook, pk=notebook_id, user=request.user)
-        if notebook.lang == 'en':
+        if notebook.lang != 'zh':
             return Response(
                 {"detail": "Tính năng xuất PDF hiện chỉ hỗ trợ sổ tay tiếng Trung."},
                 status=status.HTTP_400_BAD_REQUEST
@@ -627,7 +627,7 @@ class PDFExportLimitsView(APIView):
 class SystemNotebookListView(APIView):
     """
     GET /api/v1/notes/system-notebooks/
-    Trả về danh mục các sổ tay hệ thống (HSK, Từ loại, Tags) hoặc (CEFR, Từ loại) kèm trạng thái Premium.
+    Trả về danh mục các sổ tay hệ thống tiếng Trung (HSK, Từ loại, Tags) kèm trạng thái Premium.
     Sử dụng bộ nhớ đệm cache phân biệt theo ngôn ngữ.
     """
     permission_classes = [AllowAny]
@@ -731,7 +731,7 @@ class SystemNotebookWordsView(generics.ListAPIView):
     """
     GET /api/v1/notes/system-notebooks/<key>/words/
     Trả về danh sách từ vựng ảo (Virtual Query Routing) của sổ tay hệ thống.
-    - HSK & CEFR: tất cả mọi người có thể xem.
+    - HSK: tất cả mọi người có thể xem.
     - POS & Tag: chỉ Premium/Pro user được xem.
     """
     pagination_class = SystemNotebookPagination
@@ -752,7 +752,7 @@ class SystemNotebookWordsView(generics.ListAPIView):
                 ttl = 24 * 3600 + random.randint(0, 1800)
                 cache.set(cache_key, response.data, timeout=ttl)
 
-        if key.startswith('hsk_') or key.startswith('cefr_'):
+        if key.startswith('hsk_'):
             response['Cache-Control'] = 'public, max-age=86400, s-maxage=86400'
         else:
             response['Cache-Control'] = 'private, no-store, no-cache, must-revalidate'
@@ -771,7 +771,7 @@ class SystemNotebookWordsView(generics.ListAPIView):
     def get_queryset(self):
         key = self.kwargs.get('key', '')
         lang = self.request.query_params.get('lang', 'zh')
-        if lang != 'zh' or key.startswith('cefr_'):
+        if lang != 'zh':
             raise Http404("Chỉ hỗ trợ sổ tay hệ thống tiếng Trung.")
 
         queryset = ZhWord.objects.prefetch_related('examples').all()
@@ -803,7 +803,7 @@ class CloneSystemNotebookView(APIView):
         if not key:
             return Response({"detail": "system_notebook_key is required."}, status=status.HTTP_400_BAD_REQUEST)
 
-        if lang != 'zh' or key.startswith('cefr_'):
+        if lang != 'zh':
             return Response(
                 {"detail": "Chỉ hỗ trợ sao chép sổ tay tiếng Trung (lang='zh')."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -870,7 +870,7 @@ class CloneSystemNotebookView(APIView):
         words_to_create = []
         for item in queryset:
             vocab = getattr(item, 'word', '') or getattr(item, 'vocabulary', '')
-            pinyin = getattr(item, 'pinyin', '') or getattr(item, 'ipa', '')
+            pinyin = getattr(item, 'pinyin', '')
             meaning = getattr(item, 'translation_vi', '') or getattr(item, 'meaning', '')
             
             words_to_create.append(Word(

@@ -209,7 +209,7 @@ class QuestService:
         - Cấp EXP, Coin, RewardItem (nếu có)
         """
         try:
-            progress = UserQuestProgress.objects.select_for_update().select_related(
+            progress = UserQuestProgress.objects.select_for_update(of=('self',)).select_related(
                 'quest', 'quest__reward_item'
             ).get(id=progress_id, user=user)
         except UserQuestProgress.DoesNotExist:

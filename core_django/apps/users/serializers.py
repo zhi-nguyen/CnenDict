@@ -67,15 +67,14 @@ class UserDetailSerializer(serializers.ModelSerializer):
                 'exp_required': LevelingService.exp_required_for_level(lv.level),
                 'total_exp': lv.total_exp,
             }
-        # Default both zh and en entries when missing in DB
-        for lang in ['zh', 'en']:
-            if lang not in data:
-                data[lang] = {
-                    'level': 1,
-                    'current_exp': 0,
-                    'exp_required': 100,
-                    'total_exp': 0
-                }
+        # Default zh entry when missing in DB
+        if 'zh' not in data:
+            data['zh'] = {
+                'level': 1,
+                'current_exp': 0,
+                'exp_required': 100,
+                'total_exp': 0
+            }
         return data
 
     def validate_avatar(self, avatar):
