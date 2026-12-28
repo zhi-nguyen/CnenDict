@@ -24,7 +24,7 @@ class Command(BaseCommand):
                 'tier': 'Pro',
                 'price': Decimal('99000.00'),
                 'vat': Decimal('10.00'),
-                'description': 'Luyện thi HSK/IELTS, chấm điểm AI luyện nói/viết không giới hạn.'
+                'description': 'Luyện thi HSK, chấm điểm AI luyện nói/viết không giới hạn.'
             },
             {
                 'tier': 'Premium',

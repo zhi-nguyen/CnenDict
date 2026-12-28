@@ -29,7 +29,7 @@ def slugify_filename(filename):
     return f"{name}{ext}"
 
 class Command(BaseCommand):
-    help = 'Seed Level Up Reward Items and Rules for both ZH and EN'
+    help = 'Seed Level Up Reward Items and Rules for Chinese (ZH)'
 
     def handle(self, *args, **options):
         # Delete existing RewardRule and RewardItem objects to clear out old seed data
@@ -103,71 +103,6 @@ class Command(BaseCommand):
                     }
                 }
             },
-
-            # --- ENGLISH (EN) TITLES ---
-            {
-                'name': 'Danh hiệu: Sơ Cấp (EN)',
-                'reward_type': 'title',
-                'description': 'Danh hiệu sơ cấp dành cho người học tiếng Anh.',
-                'title_text': 'Sơ Cấp (EN)',
-                'rarity': 'common',
-                'ui_metadata': {
-                    'text': 'Sơ Cấp (EN)',
-                    'style': {
-                        'background': 'linear-gradient(135deg, #64748B 0%, #475569 100%)',
-                        'color': '#FFFFFF',
-                        'borderRadius': '4px',
-                        'padding': '4px 10px',
-                        'fontWeight': '800',
-                        'textShadow': '0px 1px 2px rgba(0, 0, 0, 0.5)',
-                        'boxShadow': '0px 2px 4px rgba(0, 0, 0, 0.1)',
-                        'display': 'inline-block'
-                    }
-                }
-            },
-            {
-                'name': 'Danh hiệu: Trung Cấp (EN)',
-                'reward_type': 'title',
-                'description': 'Danh hiệu trung cấp dành cho người học tiếng Anh.',
-                'title_text': 'Trung Cấp (EN)',
-                'rarity': 'rare',
-                'ui_metadata': {
-                    'text': 'Trung Cấp (EN)',
-                    'style': {
-                        'background': 'linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%)',
-                        'color': '#FFFFFF',
-                        'borderRadius': '6px',
-                        'padding': '4px 12px',
-                        'fontWeight': '900',
-                        'textShadow': '0px 2px 4px rgba(0, 0, 0, 0.4)',
-                        'boxShadow': '0px 0px 8px rgba(59, 130, 246, 0.6), inset 0px 1px 1px rgba(255, 255, 255, 0.3)',
-                        'display': 'inline-block'
-                    }
-                }
-            },
-            {
-                'name': 'Danh hiệu: Cao Cấp (EN)',
-                'reward_type': 'title',
-                'description': 'Danh hiệu cao cấp tối thượng dành cho bậc thầy tiếng Anh.',
-                'title_text': 'Cao Cấp (EN)',
-                'rarity': 'legendary',
-                'ui_metadata': {
-                    'text': 'Cao Cấp (EN)',
-                    'style': {
-                        'background': 'linear-gradient(90deg, #6366F1 0%, #EC4899 50%, #6366F1 100%)',
-                        'backgroundSize': '200% auto',
-                        'animation': 'shimmer 2s linear infinite',
-                        'color': '#FFFFFF',
-                        'borderRadius': '6px',
-                        'padding': '5px 14px',
-                        'fontWeight': '950',
-                        'textShadow': '0px 0px 4px rgba(236, 72, 153, 0.8), 1px 1px 2px rgba(0, 0, 0, 0.6)',
-                        'boxShadow': '0px 0px 15px rgba(139, 92, 246, 0.6), inset 0px 1px 2px rgba(255, 255, 255, 0.4)',
-                        'border': '1px solid rgba(255, 255, 255, 0.4)',
-                        'display': 'inline-block'
-                    }
-                }
-            },
         ]
 
         # Define Level Reward Avatar Frames mapping to their original filenames
@@ -175,9 +110,6 @@ class Command(BaseCommand):
             {'name': 'Khung Avatar: Sơ Cấp (ZH)', 'file': 'socap_ZH_transparent.svg', 'rarity': 'common', 'desc': 'Khung avatar sơ cấp tiếng Trung nhận khi đạt cấp 10.'},
             {'name': 'Khung Avatar: Trung Cấp (ZH)', 'file': 'trungcap_Zh_transparent.svg', 'rarity': 'rare', 'desc': 'Khung avatar trung cấp tiếng Trung nhận khi đạt cấp 50.'},
             {'name': 'Khung Avatar: Cao Cấp (ZH)', 'file': 'caocap_Zh_transparent.svg', 'rarity': 'epic', 'desc': 'Khung avatar cao cấp tiếng Trung nhận khi đạt cấp 100.'},
-            {'name': 'Khung Avatar: Sơ Cấp (EN)', 'file': 'socap_transparent.svg', 'rarity': 'common', 'desc': 'Khung avatar sơ cấp tiếng Anh nhận khi đạt cấp 10.'},
-            {'name': 'Khung Avatar: Trung Cấp (EN)', 'file': 'trungcap_EN_transparent.svg', 'rarity': 'rare', 'desc': 'Khung avatar trung cấp tiếng Anh nhận khi đạt cấp 50.'},
-            {'name': 'Khung Avatar: Cao Cấp (EN)', 'file': 'caocap_en_transparent.svg', 'rarity': 'epic', 'desc': 'Khung avatar cao cấp tiếng Anh nhận khi đạt cấp 100.'},
             {'name': 'Khung Avatar: Sơ Cấp (HSK)', 'file': 'socap_HSK_transparent.svg', 'rarity': 'common', 'desc': 'Khung sơ cấp chuyên dụng cho luyện thi HSK.'},
         ]
 

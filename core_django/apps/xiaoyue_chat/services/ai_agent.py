@@ -44,7 +44,7 @@ class ChineseTutorAgent:
             ),
             "target_text": types.Schema(
                 type=types.Type.STRING,
-                description="The response in target language (Chinese, English, etc.). This will be converted to TTS audio."
+                description="The response in pure Simplified Chinese characters (汉字) ONLY. This will be converted to TTS audio."
             ),
             "translation_hint": types.Schema(
                 type=types.Type.STRING,
@@ -52,7 +52,7 @@ class ChineseTutorAgent:
             ),
             "phonetic_guide": types.Schema(
                 type=types.Type.STRING,
-                description="Pinyin for Chinese or Oxford IPA UK for English."
+                description="Standard Hanyu Pinyin with tone marks for the Chinese target_text."
             ),
             "action": types.Schema(
                 type=types.Type.STRING,
@@ -106,7 +106,7 @@ class ChineseTutorAgent:
         
         Args:
             conversation_history: List of dicts with 'role' and 'content' keys
-            learning_language: The target language being learned ('zh' or 'en')
+            learning_language: The target language being learned ('zh').
             
         Returns:
             List of Gemini Content objects

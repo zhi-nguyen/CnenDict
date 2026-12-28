@@ -27,9 +27,16 @@ HISTORY_TTL_SECONDS = 30 * 24 * 60 * 60
 MAX_ACTIVE_HISTORY_MESSAGES = 20
 AUDIO_CHUNK_BYTES = 4096
 EDGE_TTS_AUDIO_CHUNK_TYPE = "audio"
+DEFAULT_LEARNING_LANGUAGE = "zh"
+NON_CHINESE_RETRY_TEMPERATURE = 0.5
 EVENT_AI_CHAT_CHUNK = "ai_chat_chunk"
 EVENT_AUDIO_SENTENCE_START = "audio_sentence_start"
 EVENT_AUDIO_SENTENCE_END = "audio_sentence_end"
+
+
+def _has_chinese_chars(text: str) -> bool:
+    """Return True if text contains at least one CJK unified ideograph."""
+    return bool(text) and any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
 ZH_WUXIA_MAPPING = {
     "Sư huynh": "师兄",
@@ -104,7 +111,7 @@ async def _stream_sentence_audio(
     tts_text = _sanitize_text_for_audio(sentence, learning_language)
     if not tts_text:
         return
-    if learning_language == "zh" and not any("\u4e00" <= ch <= "\u9fff" for ch in tts_text):
+    if not _has_chinese_chars(tts_text):
         return
 
     preset = resolve_voice_preset(emotion, learning_language)
@@ -201,6 +208,9 @@ async def _run_streaming_turn_with_tts(
 
     async def _on_chunk(chunk_text: str) -> None:
         for sentence, chunk_emotion in parser.feed(chunk_text):
+            if not _has_chinese_chars(sentence):
+                logger.warning(f"Skipping non-Chinese streamed chunk: {sentence[:80]!r}")
+                continue
             await asyncio.to_thread(
                 _publish_json,
                 redis_client,
@@ -323,8 +333,8 @@ def execute_chat_turn(
     audio_channel = f"ws:audio:{user_id_str}"
 
     context_setting = persona.get("context_setting", "wuxia")
-    learning_language = persona.get("learning_language", "zh")
-    relation_type = persona.get("relation_type", "default")
+    learning_language = DEFAULT_LEARNING_LANGUAGE
+    relation_type = persona.get("relation_type") or persona.get("relation_choice") or "default"
     joy_current = float(emotion.get("joy", 0.5))
     sad_current = float(emotion.get("sad", 0.1))
     joy_decay_rate = float(persona.get("joy_decay_rate", 0.4))
@@ -393,6 +403,42 @@ def execute_chat_turn(
         result = json_repair.loads(full_response_text)
         if not isinstance(result, dict):
             raise ValueError("Gemini returned non-object JSON payload")
+
+        target_text = str(result.get("target_text") or "").strip()
+        if not _has_chinese_chars(target_text):
+            logger.warning(
+                "Gemini returned non-Chinese target_text (%r), thought=%r. Retrying once.",
+                target_text[:120],
+                str(result.get("thought") or "")[:200],
+            )
+            retry_config = types.GenerateContentConfig(
+                temperature=NON_CHINESE_RETRY_TEMPERATURE,
+                top_p=0.95,
+                top_k=40,
+                max_output_tokens=2048,
+                response_mime_type="application/json",
+                response_schema=agent.RESPONSE_SCHEMA,
+                system_instruction=system_instruction,
+            )
+            full_response_text, usage = asyncio.run(
+                _run_streaming_turn_with_tts(
+                    agent=agent,
+                    contents=contents,
+                    gen_config=retry_config,
+                    parser=StreamTutorParser(),
+                    redis_client=redis_client,
+                    user_id_str=user_id_str,
+                    persona_id=persona_id,
+                    audio_channel=audio_channel,
+                    learning_language=learning_language,
+                )
+            )
+            result = json_repair.loads(full_response_text)
+            if not isinstance(result, dict):
+                raise ValueError("Gemini retry returned non-object JSON payload")
+            target_text = str(result.get("target_text") or "").strip()
+            if not _has_chinese_chars(target_text):
+                raise ValueError(f"Gemini retry still returned non-Chinese target_text: {target_text[:120]!r}")
 
         _append_history(redis_client, history_key, {
             "role": "assistant",

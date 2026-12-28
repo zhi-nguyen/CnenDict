@@ -241,17 +241,14 @@ class AIFallbackGateway:
         if not text_input:
             return Response({'error': 'No text provided'}, status=status.HTTP_400_BAD_REQUEST)
         
-        direction = request.data.get("direction")
-        if not direction:
-            direction = "zh_vi" if mode == 'zh' else "en_vi"
+        direction = request.data.get("direction") or "zh_vi"
         
-        input_mode = 'en' if direction.startswith('vi_') else mode
+        input_mode = 'vi' if direction.startswith('vi_') else 'zh'
         limit = cls.get_translation_char_limit(request.user, mode=input_mode)
         text_len = cls.count_words(text_input, mode=input_mode)
         
         if text_len > limit:
-            unit = "ký tự" if input_mode == 'zh' else "từ"
-            msg = f"Độ dài văn bản vượt quá hạn mức cho phép của tài khoản ({limit} {unit})."
+            msg = f"Độ dài văn bản vượt quá hạn mức cho phép của tài khoản ({limit} ký tự)."
             return Response({
                 "detail": msg,
                 "error": msg

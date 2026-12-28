@@ -104,6 +104,19 @@ coverage/
   
 # ── Temporary Test Scripts & Outputs ──  
 test*.py  
+!core_django/apps/assessments/tests.py
+!core_django/apps/community/tests.py
+!core_django/apps/dictionary_zh/tests.py
+!core_django/apps/exams/tests.py
+!core_django/apps/flashcard_exercises/tests.py
+!core_django/apps/gamification/tests.py
+!core_django/apps/leaderboard/tests.py
+!core_django/apps/media/tests.py
+!core_django/apps/notes/tests.py
+!core_django/apps/reports/tests.py
+!core_django/apps/subscriptions/tests.py
+!core_django/apps/users/tests.py
+!core_django/apps/xiaoyue_chat/tests.py
 output*.txt  
 core_django/test*.py  
 core_django/hsk_data/ 

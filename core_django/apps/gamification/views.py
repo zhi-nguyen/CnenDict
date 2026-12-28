@@ -672,7 +672,7 @@ class ShopItemListView(generics.ListAPIView):
 class PurchaseItemView(views.APIView):
     """
     POST /api/v1/gamification/shop/purchase/
-    Body: { "reward_item_id": "<uuid>", "lang": "zh" | "en", "payment_method": "free" | "paid" | "shop" }
+    Body: { "reward_item_id": "<uuid>", "lang": "zh", "payment_method": "free" | "paid" | "shop" }
     """
     permission_classes = [IsAuthenticated]
 

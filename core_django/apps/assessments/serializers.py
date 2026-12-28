@@ -6,7 +6,7 @@ class AssessmentSubmitSerializer(serializers.Serializer):
     """Validates incoming audio submission requests."""
     audio = serializers.FileField(required=True)
     target_text = serializers.CharField(required=False, default='', allow_blank=True)
-    language = serializers.ChoiceField(choices=['en', 'zh'], default='en')
+    language = serializers.ChoiceField(choices=['zh'], default='zh')
 
 
 class AssessmentTaskSerializer(serializers.ModelSerializer):

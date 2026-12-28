@@ -37,7 +37,7 @@ class TriggerTTSView(APIView):
             word_count = len(text.split())
             if word_count > 200:
                 return Response(
-                    {"error": "Độ dài văn bản phát âm tiếng Anh không được vượt quá 200 từ."},
+                    {"error": "Độ dài văn bản phát âm không được vượt quá 200 từ."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
