@@ -5,9 +5,10 @@ import uuid
 import logging
 import traceback
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -37,12 +38,31 @@ async def lifespan(app: FastAPI):
     scorer = None
 
 
+_EXPOSE_API_DOCS = os.environ.get("ENABLE_API_DOCS", "").lower() in ("true", "1", "t")
+
 app = FastAPI(
     title="Chinese AI Pronunciation Service",
     description="Microservice for Chinese Mandarin pronunciation scoring using FunASR Paraformer-zh",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url="/docs" if _EXPOSE_API_DOCS else None,
+    redoc_url="/redoc" if _EXPOSE_API_DOCS else None,
+    openapi_url="/openapi.json" if _EXPOSE_API_DOCS else None,
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    error_id = uuid.uuid4().hex[:12]
+    logger.error("[%s] Unhandled exception on %s %s: %s", error_id, request.method, request.url.path, exc, exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "Internal processing error.",
+            "error_code": "internal_error",
+            "error_id": error_id,
+        },
+    )
 
 app.add_middleware(
     CORSMiddleware,
@@ -90,7 +110,10 @@ async def score_endpoint(
     - If target_text is omitted: Free Decoding ASR
     """
     if not audio_file.filename:
-        raise HTTPException(status_code=400, detail="Audio file is required.")
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "Audio file is required.", "error_code": "invalid_audio"},
+        )
 
     temp_dir = tempfile.gettempdir()
     file_ext = os.path.splitext(audio_file.filename)[1] or ".wav"
@@ -101,50 +124,76 @@ async def score_endpoint(
             content = await audio_file.read()
             f.write(content)
     except Exception as e:
-        raise HTTPException(
+        error_id = uuid.uuid4().hex[:12]
+        logger.error("[%s] Failed to save audio file: %s", error_id, e, exc_info=True)
+        return JSONResponse(
             status_code=500,
-            detail=f"Failed to save audio file: {str(e)}",
+            content={
+                "detail": "Failed to process uploaded audio file.",
+                "error_code": "internal_error",
+                "error_id": error_id,
+            },
         )
 
     background_tasks.add_task(cleanup_temp_file, temp_file_path)
 
     if target_text and target_text.strip():
-        print(f"🔄 [ZH] Read-Aloud mode. Target: '{target_text}'")
+        logger.info(f"🔄 [ZH] Read-Aloud mode. Target: '{target_text}'")
         try:
             result = await run_in_threadpool(
                 scorer.score_audio, temp_file_path, target_text
             )
             if "error" in result:
-                code = result.get("error_code", "")
+                code = result.get("error_code", "invalid_audio")
                 http_code = 503 if code in ("oom_error", "model_error") else 400
-                raise HTTPException(status_code=http_code, detail=result["error"])
+                return JSONResponse(
+                    status_code=http_code,
+                    content={"detail": result["error"], "error_code": code},
+                )
             return result
 
         except HTTPException:
             raise
         except Exception as e:
-            err_msg = traceback.format_exc()
-            print(f"❌ [ZH] Read-Aloud scoring failed:\n{err_msg}")
-            raise HTTPException(status_code=500, detail=f"ML Error: {str(e)}")
+            error_id = uuid.uuid4().hex[:12]
+            logger.error("[%s] [ZH] Read-Aloud scoring failed: %s\n%s", error_id, e, traceback.format_exc())
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "detail": "Pronunciation scoring failed.",
+                    "error_code": "model_error",
+                    "error_id": error_id,
+                },
+            )
 
     else:
-        print("🔄 [ZH] Free Decoding mode")
+        logger.info("🔄 [ZH] Free Decoding mode")
         try:
             result = await run_in_threadpool(
                 scorer.decode_and_score, temp_file_path
             )
             if "error" in result:
-                code = result.get("error_code", "")
+                code = result.get("error_code", "invalid_audio")
                 http_code = 503 if code in ("oom_error", "model_error") else 400
-                raise HTTPException(status_code=http_code, detail=result["error"])
+                return JSONResponse(
+                    status_code=http_code,
+                    content={"detail": result["error"], "error_code": code},
+                )
             return result
 
         except HTTPException:
             raise
         except Exception as e:
-            err_msg = traceback.format_exc()
-            print(f"❌ [ZH] Free Decoding failed:\n{err_msg}")
-            raise HTTPException(status_code=500, detail=f"ML Error: {str(e)}")
+            error_id = uuid.uuid4().hex[:12]
+            logger.error("[%s] [ZH] Free Decoding failed: %s\n%s", error_id, e, traceback.format_exc())
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "detail": "Pronunciation scoring failed.",
+                    "error_code": "model_error",
+                    "error_id": error_id,
+                },
+            )
 
 
 if __name__ == "__main__":

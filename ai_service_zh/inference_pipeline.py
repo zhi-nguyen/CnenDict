@@ -106,13 +106,18 @@ class ChinesePronunciationScorer:
         """
         
         if not self.model_loaded:
-            return {"error": f"Chinese ASR model not loaded: {self._init_error}"}
+            logger.error(f"Chinese ASR model not loaded: {self._init_error}")
+            return {
+                "error": "Chinese ASR model is unavailable.",
+                "error_code": "model_error",
+            }
 
         if not target_text or not target_text.strip():
-            return {"error": "Target text cannot be empty."}
+            return {"error": "Target text cannot be empty.", "error_code": "empty_target"}
 
         if not os.path.exists(audio_path):
-            return {"error": f"Audio file not found: {audio_path}"}
+            logger.error(f"Audio file not found: {audio_path}")
+            return {"error": "Audio file not found.", "error_code": "file_missing"}
 
         start_time = time.time()
 
@@ -183,10 +188,15 @@ class ChinesePronunciationScorer:
         Returns recognized text and fluency estimation.
         """
         if not self.model_loaded:
-            return {"error": f"Chinese ASR model not loaded: {self._init_error}"}
+            logger.error(f"Chinese ASR model not loaded: {self._init_error}")
+            return {
+                "error": "Chinese ASR model is unavailable.",
+                "error_code": "model_error",
+            }
 
         if not os.path.exists(audio_path):
-            return {"error": f"Audio file not found: {audio_path}"}
+            logger.error(f"Audio file not found: {audio_path}")
+            return {"error": "Audio file not found.", "error_code": "file_missing"}
 
         start_time = time.time()
 
@@ -207,7 +217,7 @@ class ChinesePronunciationScorer:
         except Exception as e:
             logger.error(f"❌ FunASR generate failed: {e}")
             return {
-                "error": f"ASR transcription failed: {str(e)}",
+                "error": "AI transcription failed.",
                 "error_code": "model_error",
             }
 
