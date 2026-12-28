@@ -11,9 +11,42 @@ from requests.exceptions import RequestException
 from google.cloud import storage
 from .models import AssessmentTask
 from core_project.ws_utils import ws_notify
+from apps.core_shared.errors import log_and_mask
 from apps.subscriptions.middleware import refund_volume_limit
 
 logger = logging.getLogger(__name__)
+
+MSG_AUDIO_INVALID = "Tệp âm thanh không hợp lệ hoặc không thể phân tích."
+MSG_AUDIO_PARSE_FAILED = "Không thể phân tích tệp âm thanh. Vui lòng thử lại với tệp khác."
+MSG_AUDIO_MISSING = "Không tìm thấy tệp âm thanh để xử lý. Vui lòng ghi âm và gửi lại."
+MSG_AUDIO_DURATION_TIMEOUT = "Quá thời gian phân tích thời lượng tệp ghi âm (Metadata Timeout)."
+MSG_SCORING_FAILED = "Chấm điểm thất bại do sự cố hệ thống. Vui lòng thử lại sau."
+MSG_SCORING_RETRYING = "Hệ thống đang thử xử lý lại bản ghi âm của bạn."
+MSG_SCORING_OVERLOADED = "Hệ thống chấm điểm đang quá tải. Vui lòng thử lại sau ít phút."
+
+AI_ERROR_CODE_MESSAGES = {
+    "oom_error": MSG_SCORING_OVERLOADED,
+    "model_error": MSG_SCORING_FAILED,
+    "no_speech": "Không phát hiện được giọng nói trong bản ghi âm.",
+    "invalid_audio": MSG_AUDIO_INVALID,
+    "empty_target": "Văn bản mục tiêu không được để trống.",
+    "file_missing": MSG_AUDIO_MISSING,
+    "internal_error": MSG_SCORING_FAILED,
+}
+
+
+def _map_ai_service_error(response, default_message: str) -> tuple[str, str]:
+    """Extract only safe error_code from AI service response and map to a fixed Vietnamese message."""
+    raw_detail = ""
+    error_code = ""
+    try:
+        payload = response.json()
+        if isinstance(payload, dict):
+            error_code = str(payload.get("error_code") or "").strip()
+            raw_detail = str(payload.get("detail") or payload.get("error") or "")
+    except ValueError:
+        raw_detail = ""
+    return AI_ERROR_CODE_MESSAGES.get(error_code, default_message), f"{error_code}:{raw_detail}"
 
 AI_SERVICE_URLS = {
     'zh': os.environ.get('AI_SERVICE_ZH_URL') or getattr(settings, 'AI_SERVICE_ZH_URL', ''),
@@ -232,13 +265,14 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
                     error_msg = f'Thời lượng tệp ghi âm vượt quá giới hạn tối đa cho phép cho gói của bạn ({duration_limit} giây).'
             else:
                 has_error = True
-                error_msg = 'Tệp âm thanh không hợp lệ hoặc không thể phân tích.'
+                error_msg = MSG_AUDIO_INVALID
         except subprocess.TimeoutExpired:
             has_error = True
-            error_msg = 'Quá thời gian phân tích thời lượng tệp ghi âm (Metadata Timeout).'
+            error_msg = MSG_AUDIO_DURATION_TIMEOUT
         except Exception as e:
+            log_and_mask(logger, e, f"ffprobe failed for assessment {assessment_id}")
             has_error = True
-            error_msg = f'Lỗi phân tích cấu pháp tệp tin: {str(e)}'
+            error_msg = MSG_AUDIO_PARSE_FAILED
 
         if has_error:
             try:
@@ -286,10 +320,10 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
 
         # Client error (400): do not refund rate limit quota
         if response.status_code == 400:
-            error_detail = response.json().get('detail', 'Invalid audio input')
-            logger.warning(f"⚠️ AI service ({language}) returned 400: {error_detail}")
+            public_error, raw_error = _map_ai_service_error(response, MSG_AUDIO_INVALID)
+            logger.warning(f"⚠️ AI service ({language}) returned 400: {raw_error}")
             task.status = 'FAILED'
-            task.error_message = error_detail
+            task.error_message = public_error
             task.save(update_fields=['status', 'error_message'])
             
             ws_notify(
@@ -298,12 +332,12 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
                 title='Chấm điểm thất bại',
                 payload={
                     'task_id': str(assessment_id),
-                    'error': error_detail,
+                    'error': public_error,
                     'language': language,
                 },
             )
             
-            return {"error": error_detail, "status": "failed", "reason": "client_error"}
+            return {"error": public_error, "status": "failed", "reason": "client_error"}
 
         # Nếu AI Service phản hồi lỗi cấu trúc hệ thống (500, 502, 503, 504...)
         # Chủ động ném ngoại lệ để đi vào khối except xử lý retry hoặc hoàn tiền
@@ -379,9 +413,9 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
         return score_data
 
     except FileNotFoundError as exc:
-        logger.error(f"❌ File not found error: {exc}")
+        error_id = log_and_mask(logger, exc, f"Audio file not found for assessment {assessment_id}")
         task.status = 'FAILED'
-        task.error_message = f"Audio file not found: {str(exc)}"
+        task.error_message = MSG_AUDIO_MISSING
         task.save(update_fields=['status', 'error_message'])
         
         execute_task_refund(str(assessment_id), rate_limit_user_id)
@@ -393,17 +427,18 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
                 title='Chấm điểm thất bại (Không tìm thấy tệp âm thanh)',
                 payload={
                     'task_id': str(assessment_id),
-                    'error': task.error_message,
+                    'error': MSG_AUDIO_MISSING,
+                    'error_id': error_id,
                     'language': language,
                 },
             )
         except Exception as ws_err:
             logger.error(f"⚠️ Failed to send WS notification for task {assessment_id}: {ws_err}")
             
-        return {"status": "error", "reason": "file_not_found_on_disk"}
+        return {"status": "error", "reason": "file_not_found_on_disk", "error_id": error_id}
 
     except (RequestException, Exception) as exc:
-        logger.error(f"❌ Error processing {assessment_id}: {exc}")
+        error_id = log_and_mask(logger, exc, f"Error processing assessment {assessment_id}")
         
         def finalize_failure(error_msg):
             task.status = 'FAILED'
@@ -420,6 +455,7 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
                     payload={
                         'task_id': str(assessment_id),
                         'error': task.error_message,
+                        'error_id': error_id,
                         'language': language,
                     },
                 )
@@ -429,8 +465,8 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
         # Kiểm tra xem đã đạt đến số lần thử lại tối đa chưa
         if self.request.retries >= self.max_retries:
             logger.warning(f"⚠️ Max retries reached ({self.request.retries}/{self.max_retries}) for task {assessment_id}. Finalizing failure.")
-            finalize_failure(f"Max retries exceeded: {str(exc)}")
-            return {"status": "error", "reason": "system_max_retries_exhausted"}
+            finalize_failure(MSG_SCORING_FAILED)
+            return {"status": "error", "reason": "system_max_retries_exhausted", "error_id": error_id}
             
         else:
             countdown = 5
@@ -438,13 +474,14 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
             if hasattr(exc, 'response') and exc.response is not None and exc.response.status_code == 503:
                 countdown = 10
                 task.status = 'PENDING'
-                error_detail = exc.response.json().get('detail', 'AI service overloaded')
-                task.error_message = error_detail
+                public_error, raw_error = _map_ai_service_error(exc.response, MSG_SCORING_OVERLOADED)
+                logger.warning(f"⚠️ AI service ({language}) returned 503: {raw_error}")
+                task.error_message = public_error
                 task.save(update_fields=['status', 'error_message'])
             else:
                 # Giữ trạng thái là PROCESSING khi đang thử lại
                 task.status = 'PROCESSING'
-                task.error_message = f"Attempt {self.request.retries + 1} failed: {str(exc)}"
+                task.error_message = MSG_SCORING_RETRYING
                 task.save(update_fields=['status', 'error_message'])
 
             is_retrying = True
@@ -452,8 +489,8 @@ def process_audio_task(self, assessment_id, file_path, target_text='', language=
                 raise self.retry(exc=exc, countdown=countdown)
             except MaxRetriesExceededError:
                 logger.warning(f"⚠️ MaxRetriesExceededError raised by retry() for task {assessment_id}.")
-                finalize_failure(f"Max retries exceeded: {str(exc)}")
-                return {"status": "error", "reason": "system_max_retries_exhausted"}
+                finalize_failure(MSG_SCORING_FAILED)
+                return {"status": "error", "reason": "system_max_retries_exhausted", "error_id": error_id}
 
     finally:
         # Keep original file_path while retrying so subsequent runs can reuse it

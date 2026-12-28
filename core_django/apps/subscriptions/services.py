@@ -3,9 +3,11 @@ import hashlib
 import logging
 import uuid
 from decimal import Decimal
-from django.utils import timezone
-from django.db import transaction
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+from django.db import transaction
+from django.utils import timezone
+from apps.core_shared.errors import PublicError
 from .models import UserSubscription, SubscriptionPlan, SubscriptionHistory, PaymentOrder
 
 logger = logging.getLogger(__name__)
@@ -229,7 +231,7 @@ class SePayPaymentService:
 
         vietqr_base = getattr(settings, 'VIETQR_BASE_URL', '')
         if not vietqr_base:
-            raise ValueError("VIETQR_BASE_URL environment variable must be set.")
+            raise ImproperlyConfigured("VIETQR_BASE_URL environment variable must be set.")
         qr_url = (
             f"{vietqr_base}"
             f"{bank_code}-{account_number}-compact2.png"
@@ -323,31 +325,31 @@ class SubscriptionManager:
         """
         tiers = ['Free', 'Plus', 'Pro', 'Premium']
         if target_tier not in tiers:
-            raise ValueError(f"Gói '{target_tier}' không hợp lệ.")
+            raise PublicError(f"Gói '{target_tier}' không hợp lệ.")
 
         try:
             plan = SubscriptionPlan.objects.get(tier=target_tier)
         except SubscriptionPlan.DoesNotExist:
-            raise ValueError(f"Gói cấu hình '{target_tier}' không tồn tại.")
+            raise PublicError(f"Gói cấu hình '{target_tier}' không tồn tại.")
 
         sub = getattr(user, 'subscription', None)
         if not sub:
             sub = UserSubscription.objects.create(user=user, tier='Free')
 
         if sub.tier == target_tier:
-            raise ValueError(f"Bạn đang sử dụng gói {target_tier} rồi.")
+            raise PublicError(f"Bạn đang sử dụng gói {target_tier} rồi.")
 
         current_idx = tiers.index(sub.tier)
         target_idx = tiers.index(target_tier)
         if target_idx < current_idx:
-            raise ValueError("Không thể sử dụng luồng Nâng cấp cho gói thấp hơn. Hãy sử dụng luồng Hạ cấp.")
+            raise PublicError("Không thể sử dụng luồng Nâng cấp cho gói thấp hơn. Hãy sử dụng luồng Hạ cấp.")
 
         if plan.total_price <= 0:
-            raise ValueError("Gói miễn phí không cần thanh toán.")
+            raise PublicError("Gói miễn phí không cần thanh toán.")
 
         # Tạo đơn thanh toán
         if not isinstance(self.payment_service, SePayPaymentService):
-            raise RuntimeError("Payment service không hỗ trợ tạo đơn thanh toán.")
+            raise PublicError("Payment service không hỗ trợ tạo đơn thanh toán.")
 
         order = self.payment_service.create_payment_order(user, plan, target_tier)
         qr_data = self.payment_service.generate_qr_data(order)
@@ -367,33 +369,33 @@ class SubscriptionManager:
         """
         tiers = ['Free', 'Plus', 'Pro', 'Premium']
         if target_tier not in tiers:
-            raise ValueError(f"Gói '{target_tier}' không hợp lệ.")
+            raise PublicError(f"Gói '{target_tier}' không hợp lệ.")
 
         try:
             plan = SubscriptionPlan.objects.get(tier=target_tier)
         except SubscriptionPlan.DoesNotExist:
-            raise ValueError(f"Gói cấu hình '{target_tier}' không tồn tại.")
+            raise PublicError(f"Gói cấu hình '{target_tier}' không tồn tại.")
 
         sub = getattr(user, 'subscription', None)
         if not sub:
             sub = UserSubscription.objects.create(user=user, tier='Free')
 
         if sub.tier == target_tier:
-            raise ValueError(f"Bạn đang sử dụng gói {target_tier} rồi.")
+            raise PublicError(f"Bạn đang sử dụng gói {target_tier} rồi.")
 
         current_idx = tiers.index(sub.tier)
         target_idx = tiers.index(target_tier)
         if target_idx < current_idx:
-            raise ValueError("Không thể sử dụng luồng Nâng cấp cho gói thấp hơn. Hãy sử dụng luồng Hạ cấp.")
+            raise PublicError("Không thể sử dụng luồng Nâng cấp cho gói thấp hơn. Hãy sử dụng luồng Hạ cấp.")
 
         # Xử lý thanh toán thông qua Payment Service nếu có
         if plan.total_price > 0:
             if hasattr(self.payment_service, 'process_payment'):
                 payment_success = self.payment_service.process_payment(user, plan.total_price)
                 if not payment_success:
-                    raise RuntimeError("Thanh toán không thành công. Vui lòng thử lại.")
+                    raise PublicError("Thanh toán không thành công. Vui lòng thử lại.")
             else:
-                raise RuntimeError("Payment service không hỗ trợ nâng cấp đồng bộ trực tiếp.")
+                raise PublicError("Payment service không hỗ trợ nâng cấp đồng bộ trực tiếp.")
 
         with transaction.atomic():
             locked_sub = UserSubscription.objects.select_for_update().get(pk=sub.pk)

@@ -5,11 +5,14 @@ from django.utils import timezone
 from django.core.cache import cache
 from django.core.files.base import ContentFile
 from celery import shared_task
+from apps.core_shared.errors import log_and_mask
 from core_project.ws_utils import ws_notify
 from .models import PDFExportTask
 from .services.pdf_service import render_pdf_buffer
 
 logger = logging.getLogger(__name__)
+
+MSG_PDF_EXPORT_FAILED = "Có lỗi xảy ra trong quá trình xuất PDF. Vui lòng thử lại sau."
 
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=10)
@@ -64,14 +67,14 @@ def generate_pdf_task(self, task_id, notebook_id, user_id, words_data, safe_opti
         return {"status": "success", "task_id": str(task_id)}
 
     except Exception as exc:
-        logger.error(f"Error generating PDF for task {task_id}: {exc}")
-        
+        error_id = log_and_mask(logger, exc, f"Error generating PDF for task {task_id}")
+
         # Check if the rate limit key exists before decrementing to prevent negative OOM/bypass values
         if rate_limit_key and cache.get(rate_limit_key) is not None:
             cache.decr(rate_limit_key)
 
         task.status = 'FAILED'
-        task.error_message = str(exc)
+        task.error_message = MSG_PDF_EXPORT_FAILED
         task.save(update_fields=['status', 'error_message'])
 
         # Send WebSocket notification
@@ -83,11 +86,12 @@ def generate_pdf_task(self, task_id, notebook_id, user_id, words_data, safe_opti
                 'task_id': str(task_id),
                 'notebook_id': notebook_id,
                 'status': 'FAILED',
-                'error': str(exc)
+                'error': MSG_PDF_EXPORT_FAILED,
+                'error_id': error_id,
             }
         )
 
-        return {"status": "failed", "error": str(exc)}
+        return {"status": "failed", "error": MSG_PDF_EXPORT_FAILED, "error_id": error_id}
 
 
 @shared_task(name="apps.notes.tasks.purge_old_pdf_exports_task")
