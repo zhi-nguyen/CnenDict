@@ -55,7 +55,11 @@ class ExamAdmin(admin.ModelAdmin):
                 except ValueError as e:
                     messages.error(request, f"Lỗi dữ liệu file ZIP: {e}")
                 except Exception as e:
-                    messages.error(request, f"Lỗi hệ thống khi đọc file ZIP: {e}")
+                    import logging
+                    from apps.core_shared.errors import log_and_mask
+
+                    error_id = log_and_mask(logging.getLogger(__name__), e, "Admin ZIP exam import failed")
+                    messages.error(request, f"Lỗi hệ thống khi đọc file ZIP (mã lỗi: {error_id}).")
             # Nếu tải lên thủ công từng file
             else:
                 if not exam_json:
@@ -76,7 +80,11 @@ class ExamAdmin(admin.ModelAdmin):
                     except ValueError as e:
                         messages.error(request, f"Lỗi dữ liệu: {e}")
                     except Exception as e:
-                        messages.error(request, f"Lỗi hệ thống: {e}")
+                        import logging
+                        from apps.core_shared.errors import log_and_mask
+
+                        error_id = log_and_mask(logging.getLogger(__name__), e, "Admin exam import failed")
+                        messages.error(request, f"Lỗi hệ thống khi tải lên đề thi (mã lỗi: {error_id}).")
 
         context = self.admin_site.each_context(request)
         context.update({
