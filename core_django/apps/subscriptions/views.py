@@ -16,6 +16,12 @@ from .serializers import (
     PaymentOrderSerializer,
 )
 from .services import SePayPaymentService, SubscriptionManager
+from apps.core_shared.errors import (
+    ERROR_CODE_INTERNAL,
+    PublicError,
+    build_error_response,
+    log_and_mask,
+)
 from core_project.ws_utils import get_redis_client
 
 logger = logging.getLogger(__name__)
@@ -85,15 +91,15 @@ class SubscriptionRegisterView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-        except ValueError as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        except RuntimeError as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except PublicError as e:
+            return Response({'error': e.public_message}, status=e.status_code)
         except Exception as e:
-            logger.exception("Unexpected error in SubscriptionRegisterView")
-            return Response(
-                {'error': 'Có lỗi hệ thống xảy ra. Vui lòng liên hệ hỗ trợ.'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            error_id = log_and_mask(logger, e, "Unexpected error in SubscriptionRegisterView")
+            return build_error_response(
+                error_code=ERROR_CODE_INTERNAL,
+                message='Có lỗi hệ thống xảy ra. Vui lòng liên hệ hỗ trợ.',
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                error_id=error_id,
             )
 
 

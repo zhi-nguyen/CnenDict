@@ -125,7 +125,9 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
         os.makedirs(os.path.join(temp_dir, 'images'), exist_ok=True)
 
         try:
-            json_name = exam_json_file.name
+            json_name = os.path.basename(exam_json_file.name)
+            if not json_name:
+                return Response({'error': 'Tên tệp exam_json không hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
             json_path = os.path.join(temp_dir, json_name)
             with open(json_path, 'wb') as f:
                 for chunk in exam_json_file.chunks():
@@ -133,7 +135,9 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
 
             audio_name = None
             if audio_file:
-                audio_name = audio_file.name
+                audio_name = os.path.basename(audio_file.name)
+                if not audio_name:
+                    return Response({'error': 'Tên tệp audio_file không hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
                 audio_path = os.path.join(temp_dir, audio_name)
                 with open(audio_path, 'wb') as f:
                     for chunk in audio_file.chunks():
@@ -141,7 +145,9 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
 
             mapping_name = None
             if image_mapping_file:
-                mapping_name = image_mapping_file.name
+                mapping_name = os.path.basename(image_mapping_file.name)
+                if not mapping_name:
+                    return Response({'error': 'Tên tệp image_mapping không hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
                 mapping_path = os.path.join(temp_dir, mapping_name)
                 with open(mapping_path, 'wb') as f:
                     for chunk in image_mapping_file.chunks():
@@ -149,7 +155,9 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
 
             images_names = []
             for img in images:
-                img_name = img.name
+                img_name = os.path.basename(img.name)
+                if not img_name:
+                    return Response({'error': 'Tên tệp ảnh không hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
                 images_names.append(img_name)
                 img_path = os.path.join(temp_dir, 'images', img_name)
                 with open(img_path, 'wb') as f:
@@ -170,10 +178,26 @@ class ExamViewSet(viewsets.ReadOnlyModelViewSet):
             }, status=status.HTTP_202_ACCEPTED)
 
         except Exception as e:
+            import logging
             import shutil
+            from apps.core_shared.errors import (
+                ERROR_CODE_INTERNAL,
+                PUBLIC_MSG_INTERNAL,
+                build_error_response,
+                log_and_mask,
+            )
+
             if os.path.exists(temp_dir):
                 shutil.rmtree(temp_dir)
-            import logging
-            logging.getLogger(__name__).error(f"Failed to initiate background exam import: {e}", exc_info=True)
-            return Response({'error': f'Lỗi hệ thống: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            error_id = log_and_mask(
+                logging.getLogger(__name__),
+                e,
+                "Failed to initiate background exam import",
+            )
+            return build_error_response(
+                error_code=ERROR_CODE_INTERNAL,
+                message=PUBLIC_MSG_INTERNAL,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                error_id=error_id,
+            )
 

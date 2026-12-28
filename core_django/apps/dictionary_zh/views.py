@@ -313,10 +313,13 @@ class TranslationStatusView(APIView):
                     "source": result_data.get('source')
                 })
             else:
-                return Response({
-                    "status": "FAILED", 
-                    "error": result_data.get('error', 'Lỗi không xác định')
-                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                error_payload = {
+                    "status": "FAILED",
+                    "error": result_data.get('error', 'Dịch vụ dịch thuật tạm thời không khả dụng. Vui lòng thử lại sau.'),
+                }
+                if result_data.get('error_id'):
+                    error_payload["error_id"] = result_data['error_id']
+                return Response(error_payload, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
                 
         elif res.state == 'FAILURE':
             return Response({

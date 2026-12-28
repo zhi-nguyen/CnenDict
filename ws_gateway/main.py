@@ -56,11 +56,16 @@ async def lifespan(app: FastAPI):
         pass
 
 
+_EXPOSE_API_DOCS = os.environ.get("ENABLE_API_DOCS", "").lower() in ("true", "1", "t")
+
 app = FastAPI(
     title="XiaoYue WebSocket Gateway",
     description="Real-time WebSocket server for live scoring and notifications.",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url="/docs" if _EXPOSE_API_DOCS else None,
+    redoc_url="/redoc" if _EXPOSE_API_DOCS else None,
+    openapi_url="/openapi.json" if _EXPOSE_API_DOCS else None,
 )
 
 

@@ -1,9 +1,16 @@
+import logging
 import os
 import re
 from celery import shared_task
 from celery.exceptions import Retry
+from apps.core_shared.errors import log_and_mask
 from .models import ZhExample
 from core_project.ws_utils import ws_notify
+
+logger = logging.getLogger(__name__)
+
+MSG_TRANSLATION_FAILED = "Dịch vụ dịch thuật tạm thời không khả dụng. Vui lòng thử lại sau."
+MSG_TRANSLATION_EMPTY_INPUT = "Không có văn bản hợp lệ để dịch."
 
 @shared_task(bind=True, max_retries=5, default_retry_delay=5)
 def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', **kwargs):
@@ -13,7 +20,7 @@ def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', 
     q_lower = text_input.lower().strip()
     cleaned_query = re.sub(r'[。，、！？. , ! ?]+$', '', q_lower)
     if not cleaned_query:
-        result = {'error': 'No valid text provided', 'status': 'FAILED'}
+        result = {'error': MSG_TRANSLATION_EMPTY_INPUT, 'status': 'FAILED'}
         if user_id:
             ws_notify(
                 user_id=user_id,
@@ -119,9 +126,10 @@ def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', 
     except Retry:
         raise
     except Exception as e:
-        print(f"Translation Task Error: {e}")
+        error_id = log_and_mask(logger, e, "translate_pure_text_task failed")
         result = {
-            'error': f'Dịch vụ dịch thuật tạm thời không khả dụng. Chi tiết: {str(e)}',
+            'error': MSG_TRANSLATION_FAILED,
+            'error_id': error_id,
             'status': 'FAILED'
         }
         if user_id:
@@ -129,7 +137,11 @@ def translate_pure_text_task(self, text_input, user_id=None, direction='zh_vi', 
                 user_id=user_id,
                 event_type='translation_failed',
                 title='Dịch thuật thất bại',
-                payload={'task_id': self.request.id, 'error': result['error']},
+                payload={
+                    'task_id': self.request.id,
+                    'error': MSG_TRANSLATION_FAILED,
+                    'error_id': error_id,
+                },
                 persist=False,
             )
         return result

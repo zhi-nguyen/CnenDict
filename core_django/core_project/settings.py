@@ -242,3 +242,41 @@ EMBEDDING_DIMENSIONS = 768
 CHAT_SUMMARY_CYCLE = int(_require_env('CHAT_SUMMARY_CYCLE'))
 CHAT_RAG_THRESHOLD = int(_require_env('CHAT_RAG_THRESHOLD'))
 CHAT_RAG_TOP_K = int(_require_env('CHAT_RAG_TOP_K'))
+
+DJANGO_LOG_LEVEL = os.environ.get('DJANGO_LOG_LEVEL', 'INFO').upper()
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'standard': {
+            'format': '%(asctime)s [%(levelname)s] %(name)s: %(message)s',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'standard',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': DJANGO_LOG_LEVEL,
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': os.environ.get('DJANGO_FRAMEWORK_LOG_LEVEL', 'WARNING').upper(),
+            'propagate': False,
+        },
+        'apps': {
+            'handlers': ['console'],
+            'level': DJANGO_LOG_LEVEL,
+            'propagate': False,
+        },
+        'core_project': {
+            'handlers': ['console'],
+            'level': DJANGO_LOG_LEVEL,
+            'propagate': False,
+        },
+    },
+}

@@ -5,7 +5,14 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.core.cache import cache
 
+from apps.core_shared.errors import build_error_response, log_and_mask
+
 logger = logging.getLogger(__name__)
+
+ERROR_CODE_TRANSLATION_UNAVAILABLE = "TranslationServiceUnavailable"
+PUBLIC_MSG_TRANSLATION_UNAVAILABLE = (
+    "Dịch vụ dịch thuật tạm thời gặp sự cố. Vui lòng thử lại sau."
+)
 
 
 class AIFallbackGateway:
@@ -189,10 +196,15 @@ class AIFallbackGateway:
                     cache.set(ai_cache_key, {"status": "success", "result": result}, timeout=3 * 24 * 60 * 60)
                     return Response(result, status=status.HTTP_200_OK)
                 except Exception as e:
-                    logger.error(f"Google Cloud Translation v3 failed in search fallback: {e}")
-                    return Response({
-                        "error": f"Dịch vụ Google Cloud Translation tạm thời gặp sự cố: {str(e)}"
-                    }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                    error_id = log_and_mask(
+                        logger, e, "Google Cloud Translation v3 failed in search fallback"
+                    )
+                    return build_error_response(
+                        error_code=ERROR_CODE_TRANSLATION_UNAVAILABLE,
+                        message=PUBLIC_MSG_TRANSLATION_UNAVAILABLE,
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        error_id=error_id,
+                    )
 
             # Kích hoạt Celery Task dịch thuật (chỉ dành cho VIPs)
             guest_id = request.data.get("guest_id") or request.query_params.get("guest_id")
@@ -349,10 +361,15 @@ class AIFallbackGateway:
                 cache.set(ai_cache_key, {"status": "success", "result": result}, timeout=3 * 24 * 60 * 60)
                 return Response(result, status=status.HTTP_200_OK)
             except Exception as e:
-                logger.error(f"Google Cloud Translation v3 failed: {e}")
-                return Response({
-                    "error": f"Dịch vụ Google Cloud Translation tạm thời gặp sự cố: {str(e)}"
-                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                error_id = log_and_mask(
+                    logger, e, "Google Cloud Translation v3 failed"
+                )
+                return build_error_response(
+                    error_code=ERROR_CODE_TRANSLATION_UNAVAILABLE,
+                    message=PUBLIC_MSG_TRANSLATION_UNAVAILABLE,
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    error_id=error_id,
+                )
 
         # Trigger Gemini AI Celery Task for VIPs
         guest_id = request.data.get("guest_id") or request.query_params.get("guest_id")

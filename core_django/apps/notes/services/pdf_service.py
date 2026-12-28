@@ -1104,4 +1104,4 @@ def render_pdf_buffer(title: str, words: List[Dict[str, Any]], options: Optional
         raise
     except Exception as e:
         logger.exception("Error rendering PDF")
-        raise RuntimeError(f"Lỗi hệ thống khi tạo PDF: {str(e)}") from e
+        raise RuntimeError("Lỗi hệ thống khi tạo PDF. Vui lòng thử lại sau.") from e
