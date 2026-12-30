@@ -840,4 +840,97 @@ class SePayIntegrationTests(TestCase):
         self.assertEqual(response.json()['error'], 'Không hỗ trợ hạ cấp gói dịch vụ.')
 
 
+from django.test import override_settings
+from apps.core_shared.billing import (
+    BILLING_MODE_DISABLED,
+    BILLING_MODE_ENABLE,
+    ERROR_CODE_BILLING_DISABLED,
+    normalize_billing_mode,
+)
+from apps.gamification.models import CoinPurchaseOrder
+
+
+class BillingModeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="billinguser",
+            email="billinguser@example.com",
+            password="testpassword"
+        )
+        self.sub, _ = UserSubscription.objects.get_or_create(user=self.user)
+        self.sub.tier = "Free"
+        self.sub.save()
+
+        SubscriptionPlan.objects.all().delete()
+        SubscriptionPlan.objects.create(
+            tier="Plus", price=Decimal("49000.00"), vat=Decimal("10.00"), description="Plus"
+        )
+
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_normalize_billing_mode(self):
+        self.assertEqual(normalize_billing_mode('enable'), BILLING_MODE_ENABLE)
+        self.assertEqual(normalize_billing_mode('ENABLED'), BILLING_MODE_ENABLE)
+        self.assertEqual(normalize_billing_mode(' enable '), BILLING_MODE_ENABLE)
+        self.assertEqual(normalize_billing_mode('disabled'), BILLING_MODE_DISABLED)
+        self.assertEqual(normalize_billing_mode(''), BILLING_MODE_DISABLED)
+        self.assertEqual(normalize_billing_mode(None), BILLING_MODE_DISABLED)
+        self.assertEqual(normalize_billing_mode('invalid'), BILLING_MODE_DISABLED)
+
+    @override_settings(BILLING_MODE='disabled')
+    def test_billing_disabled_blocks_subscription_upgrade_and_coin_purchase(self):
+        sub_response = self.client.post(reverse('subscription-register'), {'tier': 'Plus'})
+        self.assertEqual(sub_response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(sub_response.json()['error'], ERROR_CODE_BILLING_DISABLED)
+        self.assertIn('chưa hoạt động', sub_response.json()['message'])
+        self.assertEqual(PaymentOrder.objects.filter(user=self.user).count(), 0)
+
+        coin_response = self.client.post(
+            reverse('initiate-coin-purchase'),
+            {'lang': 'zh', 'coin_amount': 50},
+            format='json',
+        )
+        self.assertEqual(coin_response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(coin_response.json()['error'], ERROR_CODE_BILLING_DISABLED)
+        self.assertIn('Cảm ơn bạn đã sử dụng dịch vụ', coin_response.json()['message'])
+        self.assertEqual(CoinPurchaseOrder.objects.filter(user=self.user).count(), 0)
+
+        usage_response = self.client.get(reverse('subscription-usage'))
+        self.assertEqual(usage_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(usage_response.json()['billing_mode'], BILLING_MODE_DISABLED)
+        self.assertFalse(usage_response.json()['billing_enabled'])
+
+    @override_settings(
+        BILLING_MODE='enable',
+        SEPAY_BANK_CODE='MBBank',
+        SEPAY_ACCOUNT_NUMBER='0000000000',
+        SEPAY_ACCOUNT_NAME='TEST ACCOUNT',
+        SEPAY_ORDER_PREFIX='CNEN',
+        SEPAY_PAYMENT_TIMEOUT_MINUTES=15,
+        VIETQR_BASE_URL='https://img.vietqr.io/image/',
+    )
+    def test_billing_enable_allows_subscription_upgrade_and_coin_purchase(self):
+        sub_response = self.client.post(reverse('subscription-register'), {'tier': 'Plus'})
+        self.assertEqual(sub_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(sub_response.json()['status'], 'payment_pending')
+        self.assertEqual(PaymentOrder.objects.filter(user=self.user).count(), 1)
+
+        coin_response = self.client.post(
+            reverse('initiate-coin-purchase'),
+            {'lang': 'zh', 'coin_amount': 50},
+            format='json',
+        )
+        self.assertEqual(coin_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(coin_response.json()['status'], 'payment_pending')
+        self.assertEqual(CoinPurchaseOrder.objects.filter(user=self.user).count(), 1)
+
+        usage_response = self.client.get(reverse('subscription-usage'))
+        self.assertEqual(usage_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(usage_response.json()['billing_mode'], BILLING_MODE_ENABLE)
+        self.assertTrue(usage_response.json()['billing_enabled'])
+
+
+
 

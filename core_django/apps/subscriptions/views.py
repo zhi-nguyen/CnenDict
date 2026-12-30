@@ -16,6 +16,11 @@ from .serializers import (
     PaymentOrderSerializer,
 )
 from .services import SePayPaymentService, SubscriptionManager
+from apps.core_shared.billing import (
+    build_billing_disabled_response,
+    get_billing_mode,
+    is_billing_enabled,
+)
 from apps.core_shared.errors import (
     ERROR_CODE_INTERNAL,
     PublicError,
@@ -81,6 +86,8 @@ class SubscriptionRegisterView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             elif target_idx > current_idx:
+                if not is_billing_enabled():
+                    return build_billing_disabled_response()
                 # Nâng cấp → tạo đơn thanh toán, trả QR
                 result = manager.initiate_upgrade(user, target_tier)
                 return Response(result, status=status.HTTP_200_OK)
@@ -267,5 +274,7 @@ class SubscriptionUsageView(APIView):
             'used_hr': used_hr,
             'used_day': used_day,
             'translation_zh_limit': translation_zh_limit,
-            'service_available': is_service_available()
+            'service_available': is_service_available(),
+            'billing_mode': get_billing_mode(),
+            'billing_enabled': is_billing_enabled(),
         }, status=status.HTTP_200_OK)

@@ -229,6 +229,13 @@ SEPAY_ORDER_PREFIX = os.environ.get('SEPAY_ORDER_PREFIX', '')
 SEPAY_PAYMENT_TIMEOUT_MINUTES = int(_require_env('SEPAY_PAYMENT_TIMEOUT_MINUTES'))
 VIETQR_BASE_URL = os.environ.get('VIETQR_BASE_URL', '')
 
+BILLING_MODE = (
+    'enable'
+    if os.environ.get('BILLING_MODE', 'disabled').strip().lower() in ('enable', 'enabled')
+    else 'disabled'
+)
+BILLING_ENABLED = BILLING_MODE == 'enable'
+
 TTS_DEFAULT_ZH_VOICE = os.environ.get('DEFAULT_ZH_VOICE', '')
 TTS_VOICE_ZH_FEMALE = os.environ.get('TTS_VOICE_ZH_FEMALE', '')
 TTS_VOICE_ZH_MALE = os.environ.get('TTS_VOICE_ZH_MALE', '')
