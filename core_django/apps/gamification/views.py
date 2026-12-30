@@ -78,6 +78,10 @@ class StudyHistoryLogView(views.APIView):
 
         return Response(StudyHistorySerializer(history).data, status=status.HTTP_200_OK)
 
+from apps.core_shared.billing import (
+    build_billing_disabled_response,
+    is_billing_enabled,
+)
 from apps.dictionary_zh.views import StandardResultsSetPagination
 from apps.flashcard_exercises.models import FlashcardExercise
 from .models import (
@@ -465,6 +469,9 @@ class InitiateCoinPurchaseView(views.APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        if not is_billing_enabled():
+            return build_billing_disabled_response()
+
         lang = request.data.get('lang', 'zh')
         coin_amount = request.data.get('coin_amount')
 
