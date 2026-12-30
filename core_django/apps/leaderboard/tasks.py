@@ -7,6 +7,7 @@ from django.db.models import Sum, Q, Count
 from django.contrib.auth import get_user_model
 
 from .models import LeaderboardSnapshot, LeaderboardEntry
+from apps.core_shared.community import is_community_enabled
 from apps.gamification.models import CoinWallet, CoinTransaction, StudySession, StudySessionCard, UserStreak
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,10 @@ def refresh_all_leaderboards():
     Task định kỳ chạy mỗi 4 tiếng để cập nhật bảng xếp hạng
     Sinh snapshot mới và lấy TOP 50 cho từng loại bảng xếp hạng
     """
+    if not is_community_enabled():
+        logger.info("Skipping leaderboard refresh because COMMUNITY_MODE is disabled.")
+        return
+
     logger.info("Starting scheduled leaderboard refresh...")
     for lang in ['zh']:
         try:

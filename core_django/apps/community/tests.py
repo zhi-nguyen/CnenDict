@@ -1,11 +1,20 @@
 import uuid
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from datetime import timedelta
 from rest_framework import status
 from rest_framework.test import APITestCase, APIClient
 
+from apps.core_shared.community import (
+    COMMUNITY_MODE_DISABLED,
+    COMMUNITY_MODE_ENABLE,
+    ERROR_CODE_COMMUNITY_DISABLED,
+    PUBLIC_MSG_COMMUNITY_DISABLED,
+    is_community_api_path,
+    normalize_community_mode,
+)
 from .models import (
     WordComment, WordCommentVote, ForumPost, PostLike,
     PostComment, PostCommentLike, PostBookmark, CommunityReport, CommunityAppeal
@@ -13,6 +22,8 @@ from .models import (
 
 User = get_user_model()
 
+
+@override_settings(COMMUNITY_MODE=COMMUNITY_MODE_ENABLE)
 class CommunityAPITests(APITestCase):
 
     def setUp(self):
@@ -211,3 +222,81 @@ class CommunityAPITests(APITestCase):
         data = {"lang": "zh", "content": "Bài đăng test throttle"}
         res = self.client.post(url, data, format='json')
         self.assertEqual(res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+class CommunityFeatureFlagTests(APITestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="flaguser", password="password123")
+
+    def test_normalize_community_mode(self):
+        self.assertEqual(normalize_community_mode('enable'), COMMUNITY_MODE_ENABLE)
+        self.assertEqual(normalize_community_mode('ENABLED'), COMMUNITY_MODE_ENABLE)
+        self.assertEqual(normalize_community_mode(' enable '), COMMUNITY_MODE_ENABLE)
+        self.assertEqual(normalize_community_mode('disabled'), COMMUNITY_MODE_DISABLED)
+        self.assertEqual(normalize_community_mode(''), COMMUNITY_MODE_DISABLED)
+        self.assertEqual(normalize_community_mode(None), COMMUNITY_MODE_DISABLED)
+        self.assertEqual(normalize_community_mode('invalid'), COMMUNITY_MODE_DISABLED)
+
+    def test_is_community_api_path(self):
+        self.assertTrue(is_community_api_path('/api/v1/community'))
+        self.assertTrue(is_community_api_path('/api/v1/community/posts/'))
+        self.assertTrue(is_community_api_path('/api/v1/community//word-comments/'))
+        self.assertTrue(is_community_api_path('/api/v1/leaderboard'))
+        self.assertTrue(is_community_api_path('/api/v1/leaderboard/'))
+        self.assertTrue(is_community_api_path('/api/v1/media/image/community/upload/'))
+        self.assertFalse(is_community_api_path('/api/v1/media/image/zh/00000000-0000-0000-0000-000000000000/'))
+        self.assertFalse(is_community_api_path('/api/v1/subscriptions/usage/'))
+        self.assertFalse(is_community_api_path('/api/v1/dictionary/zh/search/'))
+
+    @override_settings(COMMUNITY_MODE=COMMUNITY_MODE_DISABLED)
+    def test_disabled_blocks_all_community_endpoints(self):
+        targets = [
+            ('get', '/api/v1/community/posts/?lang=zh'),
+            ('post', '/api/v1/community/posts/'),
+            ('get', f'/api/v1/community/word-comments/?word_id={uuid.uuid4()}&lang=zh'),
+            ('post', '/api/v1/community/report/'),
+            ('get', '/api/v1/community/me/posts/'),
+            ('get', '/api/v1/community/appeals/'),
+            ('get', '/api/v1/leaderboard/?board_type=coin_paid&lang=zh'),
+            ('post', '/api/v1/media/image/community/upload/'),
+            ('get', '/api/v1/community'),
+        ]
+
+        # Guest access
+        for method, path in targets:
+            res = getattr(self.client, method)(path)
+            self.assertEqual(res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE, f"Failed for guest {method} {path}")
+            body = res.json()
+            self.assertEqual(body['error'], ERROR_CODE_COMMUNITY_DISABLED)
+            self.assertEqual(body['message'], PUBLIC_MSG_COMMUNITY_DISABLED)
+
+        # Authenticated user access
+        self.client.force_authenticate(user=self.user)
+        for method, path in targets:
+            res = getattr(self.client, method)(path)
+            self.assertEqual(res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE, f"Failed for user {method} {path}")
+            body = res.json()
+            self.assertEqual(body['error'], ERROR_CODE_COMMUNITY_DISABLED)
+            self.assertEqual(body['message'], PUBLIC_MSG_COMMUNITY_DISABLED)
+
+    @override_settings(COMMUNITY_MODE=COMMUNITY_MODE_DISABLED)
+    def test_disabled_allows_options_and_exposes_flag_in_usage(self):
+        options_res = self.client.options('/api/v1/community/posts/')
+        self.assertNotEqual(options_res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        usage_res = self.client.get('/api/v1/subscriptions/usage/')
+        self.assertEqual(usage_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(usage_res.json()['community_mode'], COMMUNITY_MODE_DISABLED)
+        self.assertFalse(usage_res.json()['community_enabled'])
+
+    @override_settings(COMMUNITY_MODE=COMMUNITY_MODE_ENABLE)
+    def test_enabled_exposes_flag_in_usage_and_allows_leaderboard(self):
+        usage_res = self.client.get('/api/v1/subscriptions/usage/')
+        self.assertEqual(usage_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(usage_res.json()['community_mode'], COMMUNITY_MODE_ENABLE)
+        self.assertTrue(usage_res.json()['community_enabled'])
+
+        leaderboard_res = self.client.get('/api/v1/leaderboard/?board_type=coin_paid&lang=zh')
+        self.assertEqual(leaderboard_res.status_code, status.HTTP_200_OK)

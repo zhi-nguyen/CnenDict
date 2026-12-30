@@ -58,6 +58,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
+    'apps.community.middleware.CommunityFeatureFlagMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -235,6 +236,13 @@ BILLING_MODE = (
     else 'disabled'
 )
 BILLING_ENABLED = BILLING_MODE == 'enable'
+
+COMMUNITY_MODE = (
+    'enable'
+    if os.environ.get('COMMUNITY_MODE', 'disabled').strip().lower() in ('enable', 'enabled')
+    else 'disabled'
+)
+COMMUNITY_ENABLED = COMMUNITY_MODE == 'enable'
 
 TTS_DEFAULT_ZH_VOICE = os.environ.get('DEFAULT_ZH_VOICE', '')
 TTS_VOICE_ZH_FEMALE = os.environ.get('TTS_VOICE_ZH_FEMALE', '')
