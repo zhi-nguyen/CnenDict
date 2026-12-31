@@ -21,6 +21,10 @@ from apps.core_shared.billing import (
     get_billing_mode,
     is_billing_enabled,
 )
+from apps.core_shared.community import (
+    get_community_mode,
+    is_community_enabled,
+)
 from apps.core_shared.errors import (
     ERROR_CODE_INTERNAL,
     PublicError,
@@ -277,4 +281,6 @@ class SubscriptionUsageView(APIView):
             'service_available': is_service_available(),
             'billing_mode': get_billing_mode(),
             'billing_enabled': is_billing_enabled(),
+            'community_mode': get_community_mode(),
+            'community_enabled': is_community_enabled(),
         }, status=status.HTTP_200_OK)

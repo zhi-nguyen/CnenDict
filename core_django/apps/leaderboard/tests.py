@@ -1,5 +1,6 @@
 import uuid
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from datetime import timedelta
@@ -12,6 +13,7 @@ from apps.gamification.models import CoinWallet, CoinTransaction, StudySession, 
 
 User = get_user_model()
 
+@override_settings(COMMUNITY_MODE='enable')
 class LeaderboardAPITests(APITestCase):
 
     def setUp(self):
@@ -133,3 +135,8 @@ class LeaderboardAPITests(APITestCase):
         self.assertEqual(res_charlie.data['my_entry']['username'], "charlie")
         self.assertIsNone(res_charlie.data['my_entry']['rank']) # rank = null
         self.assertEqual(res_charlie.data['my_entry']['score'], 0)
+
+    @override_settings(COMMUNITY_MODE='disabled')
+    def test_leaderboard_refresh_skipped_when_community_disabled(self):
+        refresh_all_leaderboards()
+        self.assertEqual(LeaderboardSnapshot.objects.count(), 0)
