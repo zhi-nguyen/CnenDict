@@ -22,15 +22,24 @@ class XiaoyueChatPersonasListView(APIView):
 
     def get(self, request):
         try:
-            personas = ChatPersona.objects.filter(user=request.user).order_by("-updated_at")
+            personas = list(ChatPersona.objects.filter(user=request.user).order_by("-updated_at"))
+            emotion_map = {}
+            if personas:
+                try:
+                    redis_client = get_redis_client()
+                    emotion_keys = [f"chat:emotion:{request.user.id}:{p.id}" for p in personas]
+                    cached_values = redis_client.mget(emotion_keys)
+                    for persona, raw_val in zip(personas, cached_values):
+                        if raw_val:
+                            decoded = raw_val.decode("utf-8") if isinstance(raw_val, bytes) else raw_val
+                            emotion_map[str(persona.id)] = json.loads(decoded)
+                except Exception as redis_err:
+                    logger.warning(f"Failed batch-loading chat emotions for user {request.user.id}: {redis_err}")
+
             result = []
             for p in personas:
-                # Retrieve current emotion state from Redis if available, fallback to DB values
-                redis_client = get_redis_client()
-                emotion_key = f"chat:emotion:{request.user.id}:{p.id}"
-                emotion_data = redis_client.get(emotion_key)
-                if emotion_data:
-                    emotion = json.loads(emotion_data.decode("utf-8") if isinstance(emotion_data, bytes) else emotion_data)
+                emotion = emotion_map.get(str(p.id))
+                if emotion:
                     joy_current = emotion.get("joy", 0.5)
                     sad_current = emotion.get("sad", 0.1)
                 else:

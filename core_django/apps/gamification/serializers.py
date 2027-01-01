@@ -15,11 +15,29 @@ class DailyTargetSerializer(serializers.ModelSerializer):
         model = DailyTarget
         fields = ['target_words', 'target_duration', 'target_type']
 
+MAX_DAILY_VOCAB_LOG = 10000
+MAX_DAILY_DURATION_SECONDS = 86400
+MIN_PRONUNCIATION_ACCURACY = 0.0
+MAX_PRONUNCIATION_ACCURACY = 1.0
+
+
 class StudyHistorySerializer(serializers.ModelSerializer):
     class Meta:
         model = StudyHistory
         fields = ['study_date', 'vocabulary_learned', 'pronunciation_accuracy', 'study_duration_seconds']
         read_only_fields = ['study_date']
+
+
+class StudyHistoryLogInputSerializer(serializers.Serializer):
+    vocabulary_learned = serializers.IntegerField(
+        min_value=0, max_value=MAX_DAILY_VOCAB_LOG, required=False, default=0
+    )
+    pronunciation_accuracy = serializers.FloatField(
+        min_value=MIN_PRONUNCIATION_ACCURACY, max_value=MAX_PRONUNCIATION_ACCURACY, required=False, default=0.0
+    )
+    study_duration_seconds = serializers.IntegerField(
+        min_value=0, max_value=MAX_DAILY_DURATION_SECONDS, required=False, default=0
+    )
 
 class DailyActivitySerializer(serializers.ModelSerializer):
     class Meta:

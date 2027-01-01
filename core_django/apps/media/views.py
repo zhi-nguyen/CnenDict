@@ -86,9 +86,17 @@ class CommunityImageUploadView(APIView):
             return Response({"detail": "Tải ảnh lên thất bại."}, status=500)
 
 
+class ReportInvalidImageAnonThrottle(AnonRateThrottle):
+    rate = '5/minute'
+
+
+class ReportInvalidImageUserThrottle(UserRateThrottle):
+    rate = '10/minute'
+
+
 class ReportInvalidImageView(APIView):
     permission_classes = [IsAuthenticated]
-    throttle_classes = []
+    throttle_classes = [ReportInvalidImageAnonThrottle, ReportInvalidImageUserThrottle]
 
     def post(self, request):
         word_id = request.data.get('word_id')

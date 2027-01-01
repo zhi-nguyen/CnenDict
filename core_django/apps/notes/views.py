@@ -272,10 +272,6 @@ class NotebookExportPDFView(APIView):
     def post(self, request, notebook_id):
         return self._handle_export(request, notebook_id)
 
-    def get(self, request, notebook_id):
-        # Hỗ trợ GET làm phương án dự phòng tương thích ngược
-        return self._handle_export(request, notebook_id)
-
     def _handle_export(self, request, notebook_id):
         # 1. Xác thực và truy vấn dữ liệu từ vựng thuộc sổ tay
         notebook = get_object_or_404(Notebook, pk=notebook_id, user=request.user)

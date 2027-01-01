@@ -4,7 +4,13 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.utils import timezone
 from .models import UserStreak, DailyTarget, StudyHistory, DailyActivity
-from .serializers import UserStreakSerializer, DailyTargetSerializer, StudyHistorySerializer, DailyActivitySerializer
+from .serializers import (
+    UserStreakSerializer,
+    DailyTargetSerializer,
+    StudyHistorySerializer,
+    StudyHistoryLogInputSerializer,
+    DailyActivitySerializer,
+)
 
 logger = logging.getLogger(__name__)
 class StreakView(generics.RetrieveAPIView):
@@ -46,9 +52,13 @@ class StudyHistoryLogView(views.APIView):
         user = request.user
         today = timezone.localdate()
 
-        vocab = request.data.get('vocabulary_learned', 0)
-        acc = request.data.get('pronunciation_accuracy', 0.0)
-        dur = request.data.get('study_duration_seconds', 0)
+        input_serializer = StudyHistoryLogInputSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        validated = input_serializer.validated_data
+
+        vocab = validated['vocabulary_learned']
+        acc = validated['pronunciation_accuracy']
+        dur = validated['study_duration_seconds']
 
         history, created = StudyHistory.objects.get_or_create(user=user, study_date=today)
         
@@ -58,8 +68,8 @@ class StudyHistoryLogView(views.APIView):
             else:
                 history.pronunciation_accuracy = acc
 
-        history.vocabulary_learned += int(vocab)
-        history.study_duration_seconds += int(dur)
+        history.vocabulary_learned += vocab
+        history.study_duration_seconds += dur
         history.save()
 
         target, _ = DailyTarget.objects.get_or_create(user=user)
