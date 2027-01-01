@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'apps.community',
     'apps.leaderboard',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
 ]
 
 AUTH_USER_MODEL = 'users.CustomUser'

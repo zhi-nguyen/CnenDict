@@ -181,17 +181,25 @@ class CookieTokenRefreshView(TokenRefreshView):
 
 class CookieTokenLogoutView(APIView):
     """
-    API View to clear the access and refresh token cookies.
+    API View to blacklist the refresh token server-side and clear JWT cookies.
     """
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
 
     def post(self, request, *args, **kwargs):
-        response = Response({"detail": "Đăng xuất thành công."}, status=200)
-        
         access_cookie = settings.SIMPLE_JWT.get('AUTH_COOKIE', 'access_token')
         refresh_cookie = settings.SIMPLE_JWT.get('AUTH_COOKIE_REFRESH', 'refresh_token')
-        
+        raw_refresh = request.data.get('refresh') or request.COOKIES.get(refresh_cookie)
+
+        if raw_refresh:
+            try:
+                from rest_framework_simplejwt.tokens import RefreshToken
+                RefreshToken(raw_refresh).blacklist()
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning(f"Refresh token blacklist skipped during logout: {exc}")
+
+        response = Response({"detail": "Đăng xuất thành công."}, status=200)
         response.delete_cookie(access_cookie, path='/')
         response.delete_cookie(refresh_cookie, path='/')
         return response
