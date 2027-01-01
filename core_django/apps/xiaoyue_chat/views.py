@@ -1,5 +1,7 @@
 import logging
 import json
+import os
+import uuid
 
 from rest_framework import status
 from rest_framework.views import APIView
@@ -13,6 +15,31 @@ from .models import ChatPersona, ChatMessage, ChatSummary
 
 logger = logging.getLogger(__name__)
 
+MAX_CHAT_MESSAGE_CHARS = int(os.environ.get("CHAT_MAX_MESSAGE_CHARS", "2000"))
+DEFAULT_HISTORY_LIMIT = 20
+MAX_HISTORY_LIMIT = 100
+
+
+def _get_owned_persona(user, raw_persona_id):
+    """Validate persona_id UUID and confirm ownership; returns (persona, error_response)."""
+    try:
+        parsed_id = uuid.UUID(str(raw_persona_id))
+    except (ValueError, TypeError):
+        return None, Response(
+            {"detail": "Định danh Gia sư (persona_id) không hợp lệ."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        persona = ChatPersona.objects.get(user=user, id=parsed_id)
+    except ChatPersona.DoesNotExist:
+        return None, Response(
+            {"detail": "Không tìm thấy Gia sư yêu cầu."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    return persona, None
+
 
 class XiaoyueChatPersonasListView(APIView):
     """
@@ -22,15 +49,24 @@ class XiaoyueChatPersonasListView(APIView):
 
     def get(self, request):
         try:
-            personas = ChatPersona.objects.filter(user=request.user).order_by("-updated_at")
+            personas = list(ChatPersona.objects.filter(user=request.user).order_by("-updated_at"))
+            emotion_map = {}
+            if personas:
+                try:
+                    redis_client = get_redis_client()
+                    emotion_keys = [f"chat:emotion:{request.user.id}:{p.id}" for p in personas]
+                    cached_values = redis_client.mget(emotion_keys)
+                    for persona, raw_val in zip(personas, cached_values):
+                        if raw_val:
+                            decoded = raw_val.decode("utf-8") if isinstance(raw_val, bytes) else raw_val
+                            emotion_map[str(persona.id)] = json.loads(decoded)
+                except Exception as redis_err:
+                    logger.warning(f"Failed batch-loading chat emotions for user {request.user.id}: {redis_err}")
+
             result = []
             for p in personas:
-                # Retrieve current emotion state from Redis if available, fallback to DB values
-                redis_client = get_redis_client()
-                emotion_key = f"chat:emotion:{request.user.id}:{p.id}"
-                emotion_data = redis_client.get(emotion_key)
-                if emotion_data:
-                    emotion = json.loads(emotion_data.decode("utf-8") if isinstance(emotion_data, bytes) else emotion_data)
+                emotion = emotion_map.get(str(p.id))
+                if emotion:
                     joy_current = emotion.get("joy", 0.5)
                     sad_current = emotion.get("sad", 0.1)
                 else:
@@ -83,6 +119,12 @@ class XiaoyueChatSendView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if len(user_text) > MAX_CHAT_MESSAGE_CHARS:
+            return Response(
+                {"detail": f"Tin nhắn không được vượt quá {MAX_CHAT_MESSAGE_CHARS} ký tự."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         if not persona_id:
             return Response(
                 {"detail": "Thiếu thông tin định danh Gia sư (persona_id)."},
@@ -96,13 +138,9 @@ class XiaoyueChatSendView(APIView):
             else "Free"
         )
 
-        try:
-            persona_obj = ChatPersona.objects.get(user=user, id=persona_id)
-        except ChatPersona.DoesNotExist:
-            return Response(
-                {"detail": "Không tìm thấy Gia sư yêu cầu."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+        persona_obj, error_resp = _get_owned_persona(user, persona_id)
+        if error_resp is not None:
+            return error_resp
 
         # Charge coins before sending message
         from apps.gamification.coin_service import CoinService, InsufficientCoinsError
@@ -209,6 +247,11 @@ class XiaoyueChatSulkingView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        persona_obj, error_resp = _get_owned_persona(request.user, persona_id)
+        if error_resp is not None:
+            return error_resp
+        persona_id = str(persona_obj.id)
+
         try:
             redis_client = get_redis_client()
             key = f"chat:sulking:{user_id}:{persona_id}"
@@ -241,6 +284,11 @@ class XiaoyueChatClearView(APIView):
                 {"detail": "Thiếu thông tin định danh Gia sư (persona_id)."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        persona_obj, error_resp = _get_owned_persona(request.user, persona_id)
+        if error_resp is not None:
+            return error_resp
+        persona_id = str(persona_obj.id)
 
         try:
             redis_client = get_redis_client()
@@ -280,7 +328,9 @@ class XiaoyueChatPersonaView(APIView):
         
         try:
             if persona_id:
-                persona_obj = ChatPersona.objects.get(user=user, id=persona_id)
+                persona_obj, error_resp = _get_owned_persona(user, persona_id)
+                if error_resp is not None:
+                    return error_resp
             else:
                 persona_obj = ChatPersona.objects.filter(user=user).first()
                 
@@ -451,8 +501,12 @@ class XiaoyueChatPersonaView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        persona_obj, error_resp = _get_owned_persona(user, persona_id)
+        if error_resp is not None:
+            return error_resp
+        persona_id = str(persona_obj.id)
+
         try:
-            persona_obj = ChatPersona.objects.get(user=user, id=persona_id)
             persona_obj.delete()
 
             redis_client = get_redis_client()
@@ -491,9 +545,27 @@ class XiaoyueChatHistoryView(APIView):
         user_id = str(user.id)
         persona_id = request.query_params.get("persona_id")
         db_offset_str = request.query_params.get("db_offset")
-        limit = int(request.query_params.get("limit", 20))
-        
-        if not persona_id:
+        raw_limit = request.query_params.get("limit", DEFAULT_HISTORY_LIMIT)
+
+        try:
+            limit = int(raw_limit)
+        except (ValueError, TypeError):
+            return Response(
+                {"detail": "Tham số limit phải là số nguyên hợp lệ."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if limit < 1 or limit > MAX_HISTORY_LIMIT:
+            return Response(
+                {"detail": f"Tham số limit phải nằm trong khoảng 1..{MAX_HISTORY_LIMIT}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if persona_id:
+            persona_obj, error_resp = _get_owned_persona(user, persona_id)
+            if error_resp is not None:
+                return error_resp
+            persona_id = str(persona_obj.id)
+        else:
             # Fallback to the user's most recent persona if persona_id not specified
             persona_obj = ChatPersona.objects.filter(user=user).first()
             if not persona_obj:
@@ -561,7 +633,18 @@ class XiaoyueChatHistoryView(APIView):
                 # Fall back to DB first page if Redis history expired or is empty
                 db_offset = 0
             else:
-                db_offset = int(db_offset_str)
+                try:
+                    db_offset = int(db_offset_str)
+                except (ValueError, TypeError):
+                    return Response(
+                        {"detail": "Tham số db_offset phải là số nguyên hợp lệ."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if db_offset < 0:
+                    return Response(
+                        {"detail": "Tham số db_offset không được âm."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
                 
             db_msgs = ChatMessage.objects.filter(user=user, persona_id=persona_id).order_by("-timestamp")[db_offset:db_offset + limit]
             

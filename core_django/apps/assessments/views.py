@@ -276,6 +276,15 @@ class RefundAssessmentView(APIView):
 
         file_size = task.audio_file.size if task.audio_file else 0
 
+        # Acquire short Redis dispatch lock to avoid enqueuing duplicate refund tasks.
+        from django.core.cache import cache
+        dispatch_lock_key = f"refund_dispatch_lock:{task.id}"
+        if not cache.add(dispatch_lock_key, True, timeout=60):
+            return Response(
+                {'status': 'already_pending', 'message': 'Refund request is already being processed.'},
+                status=status.HTTP_202_ACCEPTED,
+            )
+
         process_refund_task.delay(str(task.id), rate_limit_user_id)
         logger.info(f"Triggered asynchronous refund task for task {task_id}.")
 

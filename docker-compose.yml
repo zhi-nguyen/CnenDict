@@ -96,10 +96,11 @@ services:
     networks:
       - xiaoyue-network
 
-  # Default queue: PDF, TTS, image, translation, notifications, cron
+  # Priority shared worker (Option 1): paid PDF first, then default tasks, then free PDF.
+  # AI tasks stay isolated on celery-worker-ai (queue_ai).
   celery-worker-default:
     <<: *django-common
-    command: celery -A core_project worker -Q queue_default --loglevel=info --concurrency=2
+    command: celery -A core_project worker -Q queue_paid,queue_default,queue_free --loglevel=info --concurrency=2
     depends_on:
       redis:
         condition: service_healthy

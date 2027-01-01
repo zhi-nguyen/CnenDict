@@ -48,5 +48,6 @@ class CookieJWTAuthentication(JWTAuthentication):
         reason = csrf_middleware.process_view(request, None, (), {})
         
         if reason:
-            logger.warning(f"CSRF verification failed: {reason.content.decode('utf-8', errors='ignore')}")
+            # Avoid logging Django's full HTML debug CSRF page into container logs.
+            logger.warning(f"CSRF verification failed on {request.method} {request.path} (status={reason.status_code})")
             raise AuthenticationFailed('CSRF verification failed.')
