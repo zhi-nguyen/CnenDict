@@ -172,14 +172,6 @@ class FinishStudySessionView(views.APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, session_id):
-        try:
-            session = StudySession.objects.get(id=session_id, user=request.user)
-        except StudySession.DoesNotExist:
-            return Response({"error": "Study session not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        if session.status != 'IN_PROGRESS':
-            return Response({"error": "Study session is already finished or abandoned."}, status=status.HTTP_400_BAD_REQUEST)
-
         card_results = request.data.get('card_results', [])
 
         # Get settings/configs
@@ -189,6 +181,15 @@ class FinishStudySessionView(views.APIView):
 
         from django.db import transaction
         with transaction.atomic():
+            # Lock session row inside transaction to prevent concurrent double-finish races.
+            try:
+                session = StudySession.objects.select_for_update().get(id=session_id, user=request.user)
+            except StudySession.DoesNotExist:
+                return Response({"error": "Study session not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            if session.status != 'IN_PROGRESS':
+                return Response({"error": "Study session is already finished or abandoned."}, status=status.HTTP_400_BAD_REQUEST)
+
             # Update card statuses locally buffered
             if card_results:
                 status_map = {str(item.get('card_id')): item.get('status') for item in card_results if item.get('card_id')}
@@ -479,17 +480,27 @@ class InitiateCoinPurchaseView(views.APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        if not is_billing_enabled():
-            return build_billing_disabled_response()
-
+        MAX_COIN_PURCHASE_AMOUNT = 100000
         lang = request.data.get('lang', 'zh')
         coin_amount = request.data.get('coin_amount')
 
-        if not coin_amount or not isinstance(coin_amount, int) or coin_amount <= 0:
-            return Response({"error": "Invalid coin_amount. Must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
+        if (
+            coin_amount is None
+            or isinstance(coin_amount, bool)
+            or not isinstance(coin_amount, int)
+            or coin_amount <= 0
+            or coin_amount > MAX_COIN_PURCHASE_AMOUNT
+        ):
+            return Response(
+                {"error": f"Invalid coin_amount. Must be an integer between 1 and {MAX_COIN_PURCHASE_AMOUNT}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         if lang != 'zh':
             return Response({"error": "Invalid language. Only 'zh' is supported."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not is_billing_enabled():
+            return build_billing_disabled_response()
 
         # 500 VND per coin
         COIN_PRICE_VND = 500

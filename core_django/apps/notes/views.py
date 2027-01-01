@@ -406,16 +406,47 @@ class NotebookExportPDFView(APIView):
             safe_options["show_cover"] = str(get_param('show_cover', 'true')).lower() == 'true'
             safe_options["branding_name"] = str(get_param('branding_name', 'XiaoYue Dict')).strip()
 
-        # Handle other options safely
+        MAX_PDF_EXTRA_ROWS = 20
+        MAX_PDF_EMPTY_PAGES = 10
+        MAX_CONCURRENT_PDF_TASKS_PER_USER = 2
+
+        # Prevent a single user from flooding the shared PDF Celery worker queue.
+        active_pdf_tasks = PDFExportTask.objects.filter(
+            user=request.user,
+            status__in=['PENDING', 'PROCESSING'],
+        ).count()
+        if active_pdf_tasks >= MAX_CONCURRENT_PDF_TASKS_PER_USER:
+            return Response(
+                {"detail": f"Bạn đang có tối đa {MAX_CONCURRENT_PDF_TASKS_PER_USER} tác vụ xuất PDF chờ xử lý. Vui lòng đợi hoàn tất."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        # Validate PDF layout options to avoid unbounded rendering cost per export.
         try:
             extra_rows = int(get_param('extra_rows', '0'))
-        except ValueError:
-            extra_rows = 0
+        except (ValueError, TypeError):
+            return Response(
+                {"detail": "Tham số extra_rows phải là số nguyên hợp lệ."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if extra_rows < 0 or extra_rows > MAX_PDF_EXTRA_ROWS:
+            return Response(
+                {"detail": f"Tham số extra_rows phải nằm trong khoảng 0..{MAX_PDF_EXTRA_ROWS}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         try:
             empty_pages = int(get_param('empty_pages', '0'))
-        except ValueError:
-            empty_pages = 0
+        except (ValueError, TypeError):
+            return Response(
+                {"detail": "Tham số empty_pages phải là số nguyên hợp lệ."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if empty_pages < 0 or empty_pages > MAX_PDF_EMPTY_PAGES:
+            return Response(
+                {"detail": f"Tham số empty_pages phải nằm trong khoảng 0..{MAX_PDF_EMPTY_PAGES}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         empty_page_grid_size = get_param('empty_page_grid_size', 'auto')
         stroke_by_stroke = str(get_param('stroke_by_stroke', 'false')).lower() == 'true'

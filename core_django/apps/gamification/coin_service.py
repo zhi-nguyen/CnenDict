@@ -1,9 +1,13 @@
+import os
 import uuid as uuid_mod
 import logging
 from django.db import transaction
 from .models import CoinWallet, CoinTransaction, CoinConfig
 
 logger = logging.getLogger(__name__)
+
+# Global daily ceiling across all accounts to bound free-coin farming risk.
+GLOBAL_DAILY_FREE_COIN_CAP = int(os.environ.get('GLOBAL_DAILY_FREE_COIN_CAP', '5000'))
 
 
 class InsufficientCoinsError(Exception):
@@ -111,6 +115,38 @@ class CoinService:
         if coins_to_add <= 0:
             return None, 0, True
 
+        # Enforce global system-wide daily free coin ceiling across all users.
+        global_redis_key = f"global:daily_free_earned:{lang}:{today_str}"
+        global_today_earned = 0
+        if GLOBAL_DAILY_FREE_COIN_CAP > 0:
+            try:
+                cached_global = cache.get(global_redis_key)
+            except Exception as e:
+                logger.warning(f"Failed to fetch global daily coin counter from Redis: {e}")
+                cached_global = None
+
+            if cached_global is None:
+                global_today_earned = CoinTransaction.objects.filter(
+                    wallet__lang=lang,
+                    transaction_type='EARN_STUDY',
+                    created_at__date=timezone.now().date(),
+                ).aggregate(total=Sum('amount'))['total'] or 0
+                try:
+                    cache.set(global_redis_key, global_today_earned, timeout=86400)
+                except Exception as e:
+                    logger.warning(f"Failed to set global daily coin counter in Redis: {e}")
+            else:
+                global_today_earned = int(cached_global)
+
+            if global_today_earned >= GLOBAL_DAILY_FREE_COIN_CAP:
+                logger.warning(f"Global daily free coin cap ({GLOBAL_DAILY_FREE_COIN_CAP}) reached for lang={lang}")
+                return None, 0, True
+
+            global_allowed = GLOBAL_DAILY_FREE_COIN_CAP - global_today_earned
+            if coins_to_add >= global_allowed:
+                coins_to_add = global_allowed
+                is_capped = True
+
         wallet = CoinService._get_wallet_for_update(user, lang)
         wallet.free_balance += coins_to_add
         wallet.save(update_fields=['free_balance', 'updated_at'])
@@ -124,6 +160,15 @@ class CoinService:
             shop_balance_after=wallet.shop_balance,
             reference_id=reference_id, note=note,
         )
+
+        if GLOBAL_DAILY_FREE_COIN_CAP > 0:
+            try:
+                cache.incrby(global_redis_key, coins_to_add)
+            except Exception:
+                try:
+                    cache.set(global_redis_key, global_today_earned + coins_to_add, timeout=86400)
+                except Exception as ex:
+                    logger.warning(f"Failed to increment global daily coin counter in Redis: {ex}")
 
         if limit > 0:
             try:
